@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: #f4f7fb;
+  color: #1b2430;
+  min-height: 100vh;
+}
+
+::selection {
+  background: #ffe0cc;
+  color: #1b2430;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+}
+
+textarea {
+  min-height: 5.5rem;
+  resize: vertical;
+}
+
+summary {
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+.chev {
+  display: inline-flex;
+  transition: transform 150ms ease;
+}
+
+details[open] > summary .chev {
+  transform: rotate(90deg);
+}
+
+fieldset.view-only:disabled input,
+fieldset.view-only:disabled textarea,
+fieldset.view-only:disabled select,
+fieldset.view-only:disabled button {
+  opacity: 1;
+  color: inherit;
+}

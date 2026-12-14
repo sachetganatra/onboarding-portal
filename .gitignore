@@ -1,0 +1,12 @@
+node_modules
+.next
+.env
+.env.local
+.env*.local
+dist
+playwright-report
+test-results
+blob-report
+*.log
+tsconfig.tsbuildinfo
+.vercel

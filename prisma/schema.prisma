@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Client {
+  id                    String    @id @default(cuid())
+  companyName           String
+  website               String
+  mainContactName       String
+  mainContactEmail      String
+  mainContactRole       String    @default("")
+  technicalSameAsMain   Boolean   @default(false)
+  technicalContactName  String    @default("")
+  technicalContactEmail String    @default("")
+  technicalContactRole  String    @default("")
+  approverSameAsMain    Boolean   @default(false)
+  approverName          String    @default("")
+  approverEmail         String    @default("")
+  approverRole          String    @default("")
+  interactOwner         String
+  intakeStartDate       String
+  provisionalGoLive     String
+  intake                Json
+  technical             Json
+  intakeToken           String    @unique
+  technicalToken        String    @unique
+  previewToken          String    @unique
+  submittedAt           DateTime?
+  submittedBy           String    @default("")
+  scopeApprovedAt       DateTime?
+  scopeApprovedBy       String    @default("")
+  approvedScope         Json?
+  scopeStale            Boolean   @default(false)
+  approvedForBuildAt    DateTime?
+  readyToLaunchAt       DateTime?
+  liveAt                DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  tasks       Task[]
+  dateChanges DateChange[]
+  checks      ReviewCheck[]
+  approvals   Approval[]
+  assets      Asset[]
+
+  @@index([createdAt])
+}
+
+model Task {
+  id              String   @id @default(cuid())
+  clientId        String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  key             String
+  title           String
+  detail          String   @default("")
+  category        String
+  ownerName       String
+  ownerSide       String
+  dueDate         String
+  originalDueDate String
+  status          String   @default("open")
+  dependsOnKey    String   @default("")
+  fieldKey        String   @default("")
+  fieldLabel      String   @default("")
+  sortOrder       Int      @default(0)
+  applicable      Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  dateChanges     DateChange[]
+
+  @@unique([clientId, key])
+  @@index([clientId, dueDate])
+}
+
+model DateChange {
+  id         String   @id @default(cuid())
+  clientId   String
+  client     Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  taskId     String
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  fromDate   String
+  toDate     String
+  reason     String
+  changedBy  String
+  downstream Json
+  createdAt  DateTime @default(now())
+
+  @@index([clientId, createdAt])
+}
+
+model ReviewCheck {
+  id        String    @id @default(cuid())
+  clientId  String
+  client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  key       String
+  label     String
+  groupName String
+  help      String    @default("")
+  status    String    @default("unverified")
+  note      String    @default("")
+  checkedBy String    @default("")
+  checkedAt DateTime?
+
+  @@unique([clientId, key])
+}
+
+model Approval {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  kind      String
+  approver  String
+  snapshot  Json?
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([clientId, createdAt])
+}
+
+model Asset {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  key       String
+  fileName  String
+  mimeType  String
+  bytes     Bytes
+  createdAt DateTime @default(now())
+
+  @@unique([clientId, key])
+}
