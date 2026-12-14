@@ -9,14 +9,14 @@ function sessionToken(request: Request): string | undefined {
   const header = request.headers.get("cookie") ?? "";
   for (const part of header.split(";")) {
     const [name, ...rest] = part.trim().split("=");
-    if (name === SESSION_COOKIE) return rest.join("=");
+    if (name === SESSION_COOKIE) return decodeURIComponent(rest.join("="));
   }
   return undefined;
 }
 
 export async function POST(request: Request) {
   const form = await request.formData();
-  const session = sessionToken(request) || String(form.get("s") ?? "");
+  const session = sessionToken(request);
   if (!(await verifySession(session))) {
     return redirectPath(`/admin/login?next=${encodeURIComponent("/admin/clients/new")}`);
   }

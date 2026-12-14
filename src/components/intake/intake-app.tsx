@@ -372,7 +372,7 @@ function GoalsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
       <div className="rounded-xl border border-dashed border-blue/40 bg-blueSoft/40 p-4">
         <p className="text-sm font-medium">Upload supporting numbers</p>
         <p className="mt-1 text-sm text-muted">A spreadsheet, PDF, or screenshot. Under 4 MB. This saves with the rest of the section.</p>
-        <input className="mt-3 block text-sm" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.xls,image/*" onChange={(event) => void uploadBrief(event.target.files?.[0])} />
+        <input className="mt-3 block text-sm" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={(event) => void uploadBrief(event.target.files?.[0])} />
         {doc.first30.briefName?.value ? <p className="mt-2 text-sm">Saved file: {doc.first30.briefName.value}</p> : null}
         {doc.first30.briefKey && doc.first30.briefName?.value?.match(/\.(png|jpe?g|webp)$/i) ? (
           <img alt="" className="mt-3 max-h-48 rounded-lg border border-line" src={`/api/public/asset/${token}/${doc.first30.briefKey}`} />

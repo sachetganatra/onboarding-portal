@@ -7,9 +7,7 @@ export async function currentSession(): Promise<string> {
   return (await verifySession(token)) ? token : "";
 }
 
-export function sessionPath(path: string, token: string): string {
-  if (!token) return path;
-  const url = new URL(path, "http://localhost");
-  url.searchParams.set("s", token);
-  return `${url.pathname}${url.search}${url.hash}`;
+/** Admin links use the httpOnly cookie; keep the helper for call-site stability. */
+export function sessionPath(path: string, _token?: string): string {
+  return path;
 }

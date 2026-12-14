@@ -9,7 +9,7 @@ export function ShotField() {
       <input
         name="shot"
         type="file"
-        accept="image/*"
+        accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
         className="sr-only"
         onChange={(event) => setName(event.target.files?.[0]?.name ?? "")}
       />

@@ -1,8 +1,10 @@
+import { redirect } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { currentSession, sessionPath } from "@/lib/session-path";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await currentSession();
+  if (!session) redirect("/admin/login?error=session");
   return (
     <div className="min-h-screen">
       <header className="border-b border-line bg-card/80">

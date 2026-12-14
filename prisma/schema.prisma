@@ -134,3 +134,8 @@ model Asset {
 
   @@unique([clientId, key])
 }
+
+model AdminState {
+  id           Int @id @default(1)
+  sessionEpoch Int @default(0)
+}

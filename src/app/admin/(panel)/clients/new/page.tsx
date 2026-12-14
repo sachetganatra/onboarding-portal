@@ -15,7 +15,6 @@ export default async function NewClientPage({ searchParams }: { searchParams: Pr
       <h1 className="font-serif text-4xl">New client</h1>
       <p className="text-sm leading-6 text-muted">Creating a client saves the launch, proposes task dates, and opens this company’s admin page with its own links.</p>
       <form action="/api/admin/clients" method="post" className="space-y-5 rounded-2xl border border-line bg-card p-4 shadow-card sm:p-6">
-        {session ? <input type="hidden" name="s" value={session} /> : null}
         {params.error ? <Notice tone="bad">{params.error}</Notice> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium sm:col-span-2">Company name<input name="companyName" required data-testid="company-name" className={`${fieldClass} mt-1.5`} /></label>

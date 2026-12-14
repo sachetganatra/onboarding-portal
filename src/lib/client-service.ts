@@ -24,15 +24,11 @@ import {
   type TaskDraft,
   type TechnicalDocument,
 } from "./domain";
+import { PortalError } from "./portal-error";
 import { newToken } from "./tokens";
+import { assertAllowedUpload, uploadLimits } from "./uploads";
 
-export class PortalError extends Error {
-  status: number;
-  constructor(message: string, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
+export { PortalError };
 
 const clientInclude = {
   tasks: { orderBy: { sortOrder: "asc" as const } },
@@ -678,23 +674,38 @@ export async function markLive(clientId: string, actor: string) {
 }
 
 export async function saveAsset(input: { clientId: string; key: string; fileName: string; mimeType: string; bytes: Uint8Array }) {
-  if (input.bytes.byteLength > 4_000_000) {
-    throw new PortalError("Files need to be under 4 MB here, or paste a playable link.");
-  }
-  const allowed = /^(video\/|audio\/|image\/|application\/pdf)/.test(input.mimeType);
-  if (!allowed) throw new PortalError("Upload a video, audio, image, or PDF, or paste a playable link.");
+  const mimeType = assertAllowedUpload(input);
   assertNoSecrets(input.fileName);
   const bytes = new Uint8Array(input.bytes);
+  const existing = await prisma.asset.findUnique({
+    where: { clientId_key: { clientId: input.clientId, key: input.key } },
+    select: { id: true },
+  });
+  const stats = await prisma.$queryRaw<Array<{ count: bigint; total: bigint }>>`
+    SELECT COUNT(*)::bigint AS count,
+           COALESCE(SUM(octet_length(bytes)), 0)::bigint AS total
+    FROM "Asset"
+    WHERE "clientId" = ${input.clientId}
+      AND (${existing?.id ?? null}::text IS NULL OR "id" <> ${existing?.id ?? ""})
+  `;
+  const count = Number(stats[0]?.count ?? 0);
+  const used = Number(stats[0]?.total ?? 0);
+  if (!existing && count >= uploadLimits.maxAssetsPerClient) {
+    throw new PortalError(`This launch already has ${uploadLimits.maxAssetsPerClient} files. Remove one or paste a link instead.`);
+  }
+  if (used + bytes.byteLength > uploadLimits.maxTotalBytesPerClient) {
+    throw new PortalError("This launch is over the 20 MB upload limit. Remove a file or paste a link instead.");
+  }
   await prisma.asset.upsert({
     where: { clientId_key: { clientId: input.clientId, key: input.key } },
     create: {
       clientId: input.clientId,
       key: input.key,
       fileName: input.fileName,
-      mimeType: input.mimeType,
+      mimeType,
       bytes,
     },
-    update: { fileName: input.fileName, mimeType: input.mimeType, bytes },
+    update: { fileName: input.fileName, mimeType, bytes },
   });
 }
 

@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { publicOrigin } from "./lib/public-origin";
-import { SESSION_COOKIE, verifySession } from "./lib/session";
+import { SESSION_COOKIE, verifySessionShape } from "./lib/session-crypto";
 
 async function acceptedSession(request: NextRequest): Promise<string | null> {
-  const fromCookie = request.cookies.get(SESSION_COOKIE)?.value;
-  if (await verifySession(fromCookie)) return fromCookie ?? null;
-  const fromQuery = request.nextUrl.searchParams.get("s");
-  if (await verifySession(fromQuery)) return fromQuery;
-  return null;
+  const raw = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!raw) return null;
+  const token = decodeURIComponent(raw);
+  const shaped = await verifySessionShape(token);
+  return shaped ? token : null;
 }
 
 export async function middleware(request: NextRequest) {

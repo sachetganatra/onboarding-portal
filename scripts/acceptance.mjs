@@ -3,7 +3,8 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const base = process.env.BASE_URL ?? "http://localhost:3000";
-const password = process.env.ADMIN_PASSWORD ?? "launch-demo";
+const password = process.env.ADMIN_PASSWORD;
+if (!password) throw new Error("Set ADMIN_PASSWORD before running acceptance.");
 const shots = path.resolve("docs/screenshots");
 
 function assert(condition, message) {

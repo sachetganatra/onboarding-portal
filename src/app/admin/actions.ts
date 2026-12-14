@@ -18,12 +18,14 @@ import {
 import { REVIEW_CHECKS } from "@/lib/checks";
 import { createSampleClient } from "@/lib/sample";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
+import { assertRasterImage } from "@/lib/uploads";
 
 export type ActionState = { error: string };
 
 async function assertAdmin() {
   const jar = await cookies();
-  if (await verifySession(jar.get(SESSION_COOKIE)?.value)) return;
+  const cookie = jar.get(SESSION_COOKIE)?.value;
+  if (await verifySession(cookie ? decodeURIComponent(cookie) : cookie)) return;
   const headerStore = await headers();
   if (await verifySession(headerStore.get("x-launch-session"))) return;
   redirect("/admin/login");
@@ -118,13 +120,13 @@ export async function checkAction(formData: FormData) {
     let note = String(formData.get("keptShot") ?? "");
     const shot = formData.get("shot");
     if (shot instanceof File && shot.size > 0) {
-      if (!shot.type.startsWith("image/")) throw new PortalError("Upload a screenshot. It needs to be an image.");
+      const mimeType = assertRasterImage(shot.type);
       note = `qc-${key}`;
       await saveAsset({
         clientId,
         key: note,
         fileName: shot.name || "screenshot",
-        mimeType: shot.type,
+        mimeType,
         bytes: new Uint8Array(await shot.arrayBuffer()),
       });
     }
