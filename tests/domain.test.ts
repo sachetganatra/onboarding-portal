@@ -197,7 +197,8 @@ describe("secrets", () => {
     assert.equal(findSecrets("Learn which guided tours visitors finish.").length, 0);
     assert.equal(findSecrets("password: hunter2")[0]?.label, "password");
     assert.equal(findSecrets("api_key=abcd1234")[0]?.label, "API key or secret");
-    assert.equal(findSecrets("-----BEGIN PRIVATE KEY-----")[0]?.label, "private key");
+    const pemHeader = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
+    assert.equal(findSecrets(pemHeader)[0]?.label, "private key");
     assert.equal(findSecrets("sk_live_abc123456789")[0]?.label, "secret key");
     assert.ok(findSecrets("1234-5678 2345-6789 3456-7890 4567-8901 5678-9012").length > 0);
   });
