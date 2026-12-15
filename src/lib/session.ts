@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { SESSION_COOKIE, adminCookieOptions, signSessionParts, verifySessionShape } from "./session-crypto";
+import { signSessionParts, verifySessionShape } from "./session-crypto";
 
 export { SESSION_COOKIE, adminCookieOptions, sessionSecret } from "./session-crypto";
 
@@ -57,12 +57,22 @@ export async function bumpSessionEpoch(): Promise<void> {
   }
 }
 
-export async function signSession(now = Date.now()): Promise<string> {
-  return signSessionParts(await sessionEpoch(), now);
+export async function signSession(userId: string, now = Date.now()): Promise<string> {
+  return signSessionParts(userId, await sessionEpoch(), now);
 }
 
 export async function verifySession(token: string | undefined | null, now = Date.now()): Promise<boolean> {
+  return Boolean(await readSession(token, now));
+}
+
+export async function readSession(
+  token: string | undefined | null,
+  now = Date.now(),
+): Promise<{ userId: string; token: string } | null> {
   const shaped = await verifySessionShape(token, now);
-  if (!shaped) return false;
-  return shaped.epoch === (await sessionEpoch());
+  if (!shaped) return null;
+  if (shaped.epoch !== (await sessionEpoch())) return null;
+  const user = await prisma.adminUser.findUnique({ where: { id: shaped.userId }, select: { id: true } });
+  if (!user) return null;
+  return { userId: shaped.userId, token: shaped.token };
 }

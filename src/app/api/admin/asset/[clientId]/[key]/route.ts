@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, context: { params: Promise<{ clientId: string; key: string }> }) {
   const jar = await cookies();
-  const ok = await verifySession(jar.get(SESSION_COOKIE)?.value);
+  const raw = jar.get(SESSION_COOKIE)?.value;
+  const ok = await verifySession(raw ? decodeURIComponent(raw) : raw);
   if (!ok) return new Response("Unauthorized", { status: 401 });
   const { clientId, key } = await context.params;
   const asset = await readAsset(clientId, key);

@@ -3,8 +3,8 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const base = process.env.BASE_URL ?? "http://localhost:3000";
-const password = process.env.ADMIN_PASSWORD;
-if (!password) throw new Error("Set ADMIN_PASSWORD before running acceptance.");
+const email = process.env.ADMIN_EMAIL ?? "admin@example.com";
+const password = process.env.ADMIN_PASSWORD ?? "acceptance-password";
 const shots = path.resolve("docs/screenshots");
 
 function assert(condition, message) {
@@ -59,8 +59,16 @@ assert([301, 302, 303, 307, 308].includes(adminProbe.status()), `Admin without a
 assert(String(adminProbe.headers().location ?? "").includes("/admin/login"), "Admin redirect should land on the login page");
 
 await page.goto(`${base}/admin/login`);
-await page.getByTestId("login-password").fill(password);
-await page.getByTestId("login-submit").click();
+if (await page.getByTestId("setup-email").count()) {
+  await page.getByTestId("setup-name").fill("Acceptance Admin");
+  await page.getByTestId("setup-email").fill(email);
+  await page.getByTestId("setup-password").fill(password);
+  await page.getByTestId("setup-submit").click();
+} else {
+  await page.getByTestId("login-email").fill(email);
+  await page.getByTestId("login-password").fill(password);
+  await page.getByTestId("login-submit").click();
+}
 await page.waitForURL(/\/admin(?:\?|$)/);
 await page.getByText("Marlow & Pine").waitFor();
 await shot(page, "01-admin-dashboard.png");

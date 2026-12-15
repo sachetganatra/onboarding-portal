@@ -17,17 +17,20 @@ import {
 } from "@/lib/client-service";
 import { REVIEW_CHECKS } from "@/lib/checks";
 import { createSampleClient } from "@/lib/sample";
-import { SESSION_COOKIE, verifySession } from "@/lib/session";
+import { createAdminUser, removeAdminUser } from "@/lib/admin-users";
+import { SESSION_COOKIE, readSession } from "@/lib/session";
 import { assertRasterImage } from "@/lib/uploads";
 
 export type ActionState = { error: string };
 
-async function assertAdmin() {
+async function assertAdmin(): Promise<{ userId: string }> {
   const jar = await cookies();
   const cookie = jar.get(SESSION_COOKIE)?.value;
-  if (await verifySession(cookie ? decodeURIComponent(cookie) : cookie)) return;
+  const fromCookie = await readSession(cookie ? decodeURIComponent(cookie) : cookie);
+  if (fromCookie) return { userId: fromCookie.userId };
   const headerStore = await headers();
-  if (await verifySession(headerStore.get("x-launch-session"))) return;
+  const fromHeader = await readSession(headerStore.get("x-launch-session"));
+  if (fromHeader) return { userId: fromHeader.userId };
   redirect("/admin/login");
 }
 
@@ -197,4 +200,32 @@ export async function ensureSampleAction() {
   await assertAdmin();
   await createSampleClient();
   revalidatePath("/admin");
+}
+
+export async function addAdminUserAction(formData: FormData) {
+  await assertAdmin();
+  try {
+    await createAdminUser({
+      email: String(formData.get("email") ?? ""),
+      name: String(formData.get("name") ?? ""),
+      password: String(formData.get("password") ?? ""),
+    });
+    revalidatePath("/admin/settings");
+    redirect(`/admin/settings?notice=${encodeURIComponent("Access added. Share their email and password with them.")}`);
+  } catch (error) {
+    if (typeof error === "object" && error && "digest" in error) throw error;
+    redirect(`/admin/settings?error=${encodeURIComponent(message(error))}`);
+  }
+}
+
+export async function removeAdminUserAction(formData: FormData) {
+  const admin = await assertAdmin();
+  try {
+    await removeAdminUser(String(formData.get("userId") ?? ""), admin.userId);
+    revalidatePath("/admin/settings");
+    redirect(`/admin/settings?notice=${encodeURIComponent("Access removed.")}`);
+  } catch (error) {
+    if (typeof error === "object" && error && "digest" in error) throw error;
+    redirect(`/admin/settings?error=${encodeURIComponent(message(error))}`);
+  }
 }

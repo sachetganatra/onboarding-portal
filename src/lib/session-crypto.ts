@@ -8,7 +8,7 @@ export const adminCookieOptions = {
   maxAge: 60 * 60 * 24 * 14,
 };
 
-export const SESSION_VERSION = "v2";
+export const SESSION_VERSION = "v3";
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
 
 export function sessionSecret(): string {
@@ -40,12 +40,12 @@ function signaturesMatch(a: string, b: string): boolean {
   return mismatch === 0;
 }
 
-export async function signSessionParts(epoch: number, now = Date.now()): Promise<string> {
+export async function signSessionParts(userId: string, epoch: number, now = Date.now()): Promise<string> {
   const secret = sessionSecret();
   if (!secret) throw new Error("ADMIN_SESSION_SECRET is not set");
-  if (!process.env.ADMIN_PASSWORD) throw new Error("ADMIN_PASSWORD is not set");
+  if (!userId) throw new Error("userId is required");
   const expires = now + FOURTEEN_DAYS;
-  const payload = `${SESSION_VERSION}.${expires}.${epoch}`;
+  const payload = `${SESSION_VERSION}.${expires}.${epoch}.${userId}`;
   return `${payload}.${await hmac(payload, secret)}`;
 }
 
@@ -53,18 +53,19 @@ export async function signSessionParts(epoch: number, now = Date.now()): Promise
 export async function verifySessionShape(
   token: string | undefined | null,
   now = Date.now(),
-): Promise<{ epoch: number; token: string } | null> {
+): Promise<{ epoch: number; userId: string; token: string } | null> {
   const secret = sessionSecret();
   if (!token || !secret) return null;
   const parts = token.split(".");
-  if (parts.length !== 4) return null;
-  const [version, expiresText, epochText, signature] = parts;
+  if (parts.length !== 5) return null;
+  const [version, expiresText, epochText, userId, signature] = parts;
   if (version !== SESSION_VERSION) return null;
+  if (!userId) return null;
   const expires = Number(expiresText);
   const epoch = Number(epochText);
   if (!Number.isFinite(expires) || expires < now) return null;
   if (!Number.isFinite(epoch)) return null;
-  const expected = await hmac(`${version}.${expiresText}.${epochText}`, secret);
+  const expected = await hmac(`${version}.${expiresText}.${epochText}.${userId}`, secret);
   if (!signaturesMatch(expected, signature)) return null;
-  return { epoch, token };
+  return { epoch, userId, token };
 }

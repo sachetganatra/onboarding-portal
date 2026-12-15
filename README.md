@@ -55,11 +55,10 @@ Use the `DATABASE_URL` from `.env.example` with that container.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | Postgres connection. On Neon or Vercel Postgres, use the **direct** connection string so `prisma migrate deploy` can run during the build. |
-| `ADMIN_PASSWORD` | Yes | Shared admin password you choose. There is no password built into the app. If this is unset, sign-in explains that it is not configured. |
-| `ADMIN_SESSION_SECRET` | Yes | Long random HMAC secret for the admin cookie. Required and separate from `ADMIN_PASSWORD`. Rotating it (or logging out) signs everyone out. |
+| `ADMIN_SESSION_SECRET` | Yes | Long random HMAC secret for the admin cookie. Rotating it signs everyone out. |
 | `PUBLIC_BASE_URL` | No | Absolute origin used in copied links, such as `https://your-app.example`. If unset, links use the request host. |
 
-Copy `.env.example` to `.env` and set your own `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` before running the app.
+Copy `.env.example` to `.env` and set `ADMIN_SESSION_SECRET`. The first visit to Admin creates your email login; invite teammates from **Settings**.
 
 ## Create a client and copy both links
 
@@ -98,11 +97,10 @@ prisma generate && prisma migrate deploy && next build
 
 1. Create a Postgres database (Neon or Vercel Postgres).
 2. In the Vercel project, set `DATABASE_URL` to the direct (non-pooled) connection string so migrations can run at build time.
-3. Set `ADMIN_PASSWORD` to a strong password you choose.
-4. Set `ADMIN_SESSION_SECRET` to a long random string (not the same as the password).
-5. Set `PUBLIC_BASE_URL` to the deployment origin once you know it, so copied links use that host.
-6. Import this repository in Vercel, or run the Vercel CLI from this directory. Do not attach it to an existing onboarding project.
-7. After the first successful deploy, load the sample from Admin or run `npm run db:seed` against that `DATABASE_URL`.
+3. Set `ADMIN_SESSION_SECRET` to a long random string.
+4. Set `PUBLIC_BASE_URL` to the deployment origin once you know it, so copied links use that host.
+5. Import this repository in Vercel, or run the Vercel CLI from this directory. Do not attach it to an existing onboarding project.
+6. After the first successful deploy, open Admin, create the first email login, then invite teammates from Settings.
 
 This environment did not have a Vercel login, so no preview deployment was created.
 
@@ -132,5 +130,5 @@ Limited on purpose:
 - Avatar and voice choices are labeled samples. Voices play with the browser speech engine when it is available. They are not production voices.
 - A recording or source file under 4 MB is stored in Postgres and can be played back. Larger files should be a playable link.
 - Reviewer and release checks are manual. A sandbox link being present is not treated as access verified.
-- Admin access is one shared password, not individual accounts.
+- Admin access is email accounts you add under Settings, not a single shared password.
 - The admin preview is read-only. It has no path to the dashboard or to another client.

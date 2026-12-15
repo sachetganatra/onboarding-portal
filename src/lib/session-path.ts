@@ -1,15 +1,24 @@
 import { cookies, headers } from "next/headers";
-import { SESSION_COOKIE, verifySession } from "./session";
+import { getAdminUser } from "./admin-users";
+import { SESSION_COOKIE, readSession } from "./session";
 
 export async function currentSession(): Promise<string> {
+  const session = await currentAdminSession();
+  return session?.token ?? "";
+}
+
+export async function currentAdminSession(): Promise<{ userId: string; token: string; email: string; name: string } | null> {
   const jar = await cookies();
   const raw = jar.get(SESSION_COOKIE)?.value;
   const fromCookie = raw ? decodeURIComponent(raw) : "";
-  if (fromCookie && (await verifySession(fromCookie))) return fromCookie;
-
   const headerStore = await headers();
   const fromHeader = headerStore.get("x-launch-session") ?? "";
-  return (await verifySession(fromHeader)) ? fromHeader : "";
+  const token = fromCookie || fromHeader;
+  const session = await readSession(token);
+  if (!session) return null;
+  const user = await getAdminUser(session.userId);
+  if (!user) return null;
+  return { userId: user.id, token: session.token, email: user.email, name: user.name };
 }
 
 /** Admin links use the httpOnly cookie; keep the helper for call-site stability. */

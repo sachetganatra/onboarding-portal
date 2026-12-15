@@ -139,3 +139,12 @@ model AdminState {
   id           Int @id @default(1)
   sessionEpoch Int @default(0)
 }
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String   @default("")
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
