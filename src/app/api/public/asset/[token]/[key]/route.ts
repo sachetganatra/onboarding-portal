@@ -6,6 +6,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, context: { params: Promise<{ token: string; key: string }> }) {
   const { token, key } = await context.params;
+  // Admin review screenshots stay on the admin asset route only.
+  if (key.startsWith("qc-")) return new Response("Not found", { status: 404 });
   const client = (await getByIntakeToken(token)) ?? (await getByTechnicalToken(token)) ?? (await getByPreviewToken(token));
   if (!client) return new Response("Not found", { status: 404 });
   const asset = await readAsset(client.id, key);
