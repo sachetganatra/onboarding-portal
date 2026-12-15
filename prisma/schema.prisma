@@ -145,6 +145,10 @@ model AdminUser {
   email        String   @unique
   name         String   @default("")
   passwordHash String
+  /// "admin" can edit; "view" is read-only.
+  role         String   @default("admin")
+  /// Super admins cannot be removed and always keep admin access.
+  superAdmin   Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }

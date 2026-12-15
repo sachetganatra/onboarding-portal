@@ -1,17 +1,20 @@
+import { redirect } from "next/navigation";
 import { addCalendarDays, todayIso } from "@/lib/dates";
-import { currentSession, sessionPath } from "@/lib/session-path";
+import { canEditLaunches } from "@/lib/admin-users";
+import { currentAdminSession, sessionPath } from "@/lib/session-path";
 import { buttonClass, fieldClass, Notice } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewClientPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const params = await searchParams;
-  const session = await currentSession();
+  const session = await currentAdminSession();
+  if (!session || !canEditLaunches(session)) redirect("/admin");
   const start = todayIso();
   const goLive = addCalendarDays(start, 28);
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <p className="text-sm text-muted"><a href={sessionPath("/admin", session)} className="underline">Launches</a></p>
+      <p className="text-sm text-muted"><a href={sessionPath("/admin", session.token)} className="underline">Launches</a></p>
       <h1 className="font-serif text-4xl">New client</h1>
       <p className="text-sm leading-6 text-muted">Creating a client saves the launch, proposes task dates, and opens this company’s admin page with its own links.</p>
       <form action="/api/admin/clients" method="post" className="space-y-5 rounded-2xl border border-line bg-card p-4 shadow-card sm:p-6">

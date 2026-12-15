@@ -5,7 +5,8 @@ import { formatShortDate, todayIso } from "@/lib/dates";
 import { nextOpenTask } from "@/lib/domain";
 import { deriveStage, matchesFilter, type DashboardFilter, type StageId } from "@/lib/stage";
 import { buttonClass, Pill } from "@/components/ui";
-import { currentSession, sessionPath } from "@/lib/session-path";
+import { canEditLaunches } from "@/lib/admin-users";
+import { currentAdminSession, sessionPath } from "@/lib/session-path";
 import { cx } from "@/lib/cx";
 
 const FILTERS: Array<{ id: DashboardFilter; label: string; hint: string }> = [
@@ -29,7 +30,8 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   const params = await searchParams;
-  const session = await currentSession();
+  const session = await currentAdminSession();
+  const canEdit = session ? canEditLaunches(session) : false;
   const filter = FILTERS.some((item) => item.id === params.filter) ? (params.filter as DashboardFilter) : "all";
   const clients = await listClients();
   const today = todayIso();
@@ -49,20 +51,26 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-serif text-4xl tracking-tight">Launches</h1>
-        <Link href={sessionPath("/admin/clients/new", session)} prefetch={false} data-testid="new-client" className={buttonClass()}>+ New client</Link>
+        {canEdit ? (
+          <Link href={sessionPath("/admin/clients/new", session?.token)} prefetch={false} data-testid="new-client" className={buttonClass()}>+ New client</Link>
+        ) : null}
       </div>
 
       {clients.length === 0 ? (
-        <form action={ensureSampleAction} className="rounded-2xl border border-dashed border-line bg-card p-6">
-          <p className="text-sm">No launches yet. Create one, or load the fictional sample.</p>
-          <button className={`${buttonClass("ghost")} mt-3`}>Load sample client</button>
-        </form>
+        canEdit ? (
+          <form action={ensureSampleAction} className="rounded-2xl border border-dashed border-line bg-card p-6">
+            <p className="text-sm">No launches yet. Create one, or load the fictional sample.</p>
+            <button className={`${buttonClass("ghost")} mt-3`}>Load sample client</button>
+          </form>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-line bg-card p-6 text-sm text-muted">No launches yet.</p>
+        )
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {FILTERS.map((item) => {
               const selected = item.id === filter;
-              const href = sessionPath(item.id === "all" ? "/admin" : `/admin?filter=${item.id}`, session);
+              const href = sessionPath(item.id === "all" ? "/admin" : `/admin?filter=${item.id}`, session?.token);
               return (
                 <Link key={item.id} href={href} prefetch={false} className={cx("rounded-2xl border bg-white p-4", selected ? "border-accent bg-accentSoft" : "border-line hover:border-blue")}>
                   <p className="font-serif text-4xl tracking-tight">{counts[item.id]}</p>
@@ -91,7 +99,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               {rows.map((row) => {
                 const overdue = Boolean(row.next && row.next.dueDate < today);
                 return (
-                  <Link key={row.client.id} href={sessionPath(`/admin/clients/${row.client.id}`, session)} prefetch={false} data-testid={`dashboard-${row.client.companyName}`} className="grid gap-2 border-t border-line px-4 py-3 first:border-t-0 hover:bg-blueSoft/40 md:grid-cols-[1.2fr_1.1fr_1.6fr_0.8fr_0.6fr_0.6fr] md:items-center md:gap-3">
+                  <Link key={row.client.id} href={sessionPath(`/admin/clients/${row.client.id}`, session?.token)} prefetch={false} data-testid={`dashboard-${row.client.companyName}`} className="grid gap-2 border-t border-line px-4 py-3 first:border-t-0 hover:bg-blueSoft/40 md:grid-cols-[1.2fr_1.1fr_1.6fr_0.8fr_0.6fr_0.6fr] md:items-center md:gap-3">
                     <p className="font-medium">{row.client.companyName}</p>
                     <div>
                       <Pill tone={row.stage.id === "ready_for_review" ? "accent" : "neutral"}>{row.stage.label}</Pill>

@@ -1,5 +1,6 @@
+import { canEditLaunches, getAdminUser } from "@/lib/admin-users";
 import { PortalError, createLaunch } from "@/lib/client-service";
-import { SESSION_COOKIE, verifySession } from "@/lib/session";
+import { SESSION_COOKIE, readSession } from "@/lib/session";
 import { continueTo, redirectPath } from "@/lib/redirect";
 
 export const runtime = "nodejs";
@@ -17,8 +18,13 @@ function sessionToken(request: Request): string | undefined {
 export async function POST(request: Request) {
   const form = await request.formData();
   const session = sessionToken(request);
-  if (!(await verifySession(session))) {
+  const parsed = await readSession(session);
+  const user = parsed ? await getAdminUser(parsed.userId) : null;
+  if (!parsed || !user) {
     return redirectPath(`/admin/login?next=${encodeURIComponent("/admin/clients/new")}`);
+  }
+  if (!canEditLaunches(user)) {
+    return redirectPath(`/admin?error=${encodeURIComponent("View access cannot create clients.")}`);
   }
   try {
     const client = await createLaunch({

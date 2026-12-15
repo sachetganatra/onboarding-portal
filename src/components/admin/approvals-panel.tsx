@@ -33,7 +33,7 @@ const QC_TITLE: Record<string, string> = {
   lead_delivery: "A test lead arrives",
 };
 
-export async function ApprovalsPanel({ client }: { client: FullClient }) {
+export async function ApprovalsPanel({ client, canEdit = true }: { client: FullClient; canEdit?: boolean }) {
   const session = await currentSession();
   const intake = readIntake(client);
   const snapshot = snapshotOf(client);
@@ -72,16 +72,24 @@ export async function ApprovalsPanel({ client }: { client: FullClient }) {
               <p className="text-sm text-muted">They fill the blanks on the form. If a whole feature is not part of this launch, mark that task Not needed on Work the list.</p>
             </div>
           )}
-          <form action={approveScopeAction} className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <input type="hidden" name="clientId" value={client.id} />
-            <input type="hidden" name="approver" value={approver} />
+          {canEdit ? (
+            <form action={approveScopeAction} className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <input type="hidden" name="clientId" value={client.id} />
+              <input type="hidden" name="approver" value={approver} />
+              <div>
+                <p className="text-sm font-medium">Approver</p>
+                <p className="mt-1 text-sm" data-testid="scope-approver">{approver || "Not named yet. They add this person on the form."}</p>
+                <p className="mt-1 text-xs text-muted">This name comes from the form. It is not edited here.</p>
+              </div>
+              <button data-testid="approve-scope" className={buttonClass()}>Record the agreement</button>
+            </form>
+          ) : (
             <div>
               <p className="text-sm font-medium">Approver</p>
-              <p className="mt-1 text-sm" data-testid="scope-approver">{approver || "Not named yet. They add this person on the form."}</p>
-              <p className="mt-1 text-xs text-muted">This name comes from the form. It is not edited here.</p>
+              <p className="mt-1 text-sm" data-testid="scope-approver">{approver || "Not named yet."}</p>
+              <p className="mt-1 text-xs text-muted">View access cannot record agreement.</p>
             </div>
-            <button data-testid="approve-scope" className={buttonClass()}>Record the agreement</button>
-          </form>
+          )}
         </div>
       </details>
 
@@ -109,10 +117,7 @@ export async function ApprovalsPanel({ client }: { client: FullClient }) {
                     const shot = check.note.startsWith("qc-") ? sessionPath(`/api/admin/asset/${client.id}/${check.note}`, session) : "";
                     const edge = check.status === "passed" ? "border-l-good" : check.status === "failed" ? "border-l-bad" : "border-l-line";
                     return (
-                      <form key={check.id} action={checkAction} className={`rounded-2xl border border-line border-l-4 bg-white p-4 shadow-card ${edge}`}>
-                        <input type="hidden" name="clientId" value={client.id} />
-                        <input type="hidden" name="key" value={check.key} />
-                        <input type="hidden" name="keptShot" value={shot ? check.note : ""} />
+                      <div key={check.id} className={`rounded-2xl border border-line border-l-4 bg-white p-4 shadow-card ${edge}`}>
                         <div className="flex items-start gap-3">
                           <span className="font-serif text-lg leading-none text-muted">{String(index + 1).padStart(2, "0")}</span>
                           <div className="min-w-0 flex-1">
@@ -124,18 +129,23 @@ export async function ApprovalsPanel({ client }: { client: FullClient }) {
                           </div>
                         </div>
                         {shot ? <img src={shot} alt="" className="mt-4 h-36 w-full rounded-xl border border-line object-cover" /> : null}
-                        <div className="mt-4 flex flex-wrap items-center gap-3">
-                          <select name="status" data-testid={`check-${check.key}`} defaultValue={check.status} aria-label={check.label} className={`${fieldClass} w-44`}>
-                            <option value="unverified">Not checked yet</option>
-                            <option value="passed">Pass</option>
-                            <option value="failed">Fail</option>
-                            <option value="not_applicable">Not in this launch</option>
-                          </select>
-                          <ShotField />
-                          <button className={buttonClass("ghost")}>Save check</button>
-                        </div>
+                        {canEdit ? (
+                          <form action={checkAction} className="mt-4 flex flex-wrap items-center gap-3">
+                            <input type="hidden" name="clientId" value={client.id} />
+                            <input type="hidden" name="key" value={check.key} />
+                            <input type="hidden" name="keptShot" value={shot ? check.note : ""} />
+                            <select name="status" data-testid={`check-${check.key}`} defaultValue={check.status} aria-label={check.label} className={`${fieldClass} w-44`}>
+                              <option value="unverified">Not checked yet</option>
+                              <option value="passed">Pass</option>
+                              <option value="failed">Fail</option>
+                              <option value="not_applicable">Not in this launch</option>
+                            </select>
+                            <ShotField />
+                            <button className={buttonClass("ghost")}>Save check</button>
+                          </form>
+                        ) : null}
                         {check.checkedAt ? <p className="mt-3 text-xs text-muted">Saved {formatTimestamp(check.checkedAt)}</p> : null}
-                      </form>
+                      </div>
                     );
                   })}
                 </div>
@@ -160,7 +170,7 @@ export async function ApprovalsPanel({ client }: { client: FullClient }) {
             <p className="font-medium">We may start building</p>
             <p className="mt-1 text-sm text-muted">Only after step 1 is agreed. This lets the team build. The agent is not on the website yet.</p>
             <p className="mt-2 text-sm">{client.approvedForBuildAt ? `Recorded ${formatTimestamp(client.approvedForBuildAt)}.` : "Not yet."}</p>
-            <form action={buildAction} className="mt-3"><input type="hidden" name="clientId" value={client.id} /><button data-testid="mark-build" className={buttonClass("ghost")}>We may start building</button></form>
+            {canEdit ? <form action={buildAction} className="mt-3"><input type="hidden" name="clientId" value={client.id} /><button data-testid="mark-build" className={buttonClass("ghost")}>We may start building</button></form> : null}
           </li>
           <li className="rounded-xl border border-line p-4">
             <p className="font-medium">It can go on their website</p>
@@ -171,13 +181,13 @@ export async function ApprovalsPanel({ client }: { client: FullClient }) {
                 {release.map((issue) => <li key={issue.code}>{issue.message}</li>)}
               </ul>
             ) : <p className="mt-2 text-sm text-good">The checks for this step are done.</p>}
-            <form action={readyAction} className="mt-3"><input type="hidden" name="clientId" value={client.id} /><button data-testid="ready-launch" className={buttonClass("ghost")}>It can go on their website</button></form>
+            {canEdit ? <form action={readyAction} className="mt-3"><input type="hidden" name="clientId" value={client.id} /><button data-testid="ready-launch" className={buttonClass("ghost")}>It can go on their website</button></form> : null}
           </li>
           <li className="rounded-xl border border-line p-4">
             <p className="font-medium">It is live</p>
             <p className="mt-1 text-sm text-muted">Visitors on their website can use the agent.</p>
             <p className="mt-2 text-sm">{client.liveAt ? `Recorded ${formatTimestamp(client.liveAt)}.` : "Not yet."}</p>
-            <form action={liveAction} className="mt-3"><input type="hidden" name="clientId" value={client.id} /><button className={buttonClass()}>It is live</button></form>
+            {canEdit ? <form action={liveAction} className="mt-3"><input type="hidden" name="clientId" value={client.id} /><button className={buttonClass()}>It is live</button></form> : null}
           </li>
         </ol>
       </details>

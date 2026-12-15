@@ -1,13 +1,22 @@
 import { cookies, headers } from "next/headers";
-import { getAdminUser } from "./admin-users";
+import { getAdminUser, type AdminRole } from "./admin-users";
 import { SESSION_COOKIE, readSession } from "./session";
+
+export type AdminSession = {
+  userId: string;
+  token: string;
+  email: string;
+  name: string;
+  role: AdminRole;
+  superAdmin: boolean;
+};
 
 export async function currentSession(): Promise<string> {
   const session = await currentAdminSession();
   return session?.token ?? "";
 }
 
-export async function currentAdminSession(): Promise<{ userId: string; token: string; email: string; name: string } | null> {
+export async function currentAdminSession(): Promise<AdminSession | null> {
   const jar = await cookies();
   const raw = jar.get(SESSION_COOKIE)?.value;
   const fromCookie = raw ? decodeURIComponent(raw) : "";
@@ -18,7 +27,14 @@ export async function currentAdminSession(): Promise<{ userId: string; token: st
   if (!session) return null;
   const user = await getAdminUser(session.userId);
   if (!user) return null;
-  return { userId: user.id, token: session.token, email: user.email, name: user.name };
+  return {
+    userId: user.id,
+    token: session.token,
+    email: user.email,
+    name: user.name,
+    role: user.role === "view" ? "view" : "admin",
+    superAdmin: user.superAdmin,
+  };
 }
 
 /** Admin links use the httpOnly cookie; keep the helper for call-site stability. */

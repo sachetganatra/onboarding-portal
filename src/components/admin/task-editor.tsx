@@ -29,11 +29,11 @@ export type TaskEditModel = {
   history: Array<{ id: string; fromDate: string; toDate: string; reason: string }>;
 };
 
-export function TaskEditor({ task }: { task: TaskEditModel }) {
+export function TaskEditor({ task, canEdit = true }: { task: TaskEditModel; canEdit?: boolean }) {
   const [editing, setEditing] = useState(false);
   const status = !task.applicable ? "not_applicable" : task.status;
 
-  if (!editing) {
+  if (!editing || !canEdit) {
     return (
       <article className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:px-5">
         <div className="min-w-0">
@@ -44,7 +44,7 @@ export function TaskEditor({ task }: { task: TaskEditModel }) {
           <StatusPill status={status} />
           <span className={task.overdue ? "font-medium text-bad" : "text-muted"}>{formatShortDate(task.dueDate)}{task.overdue ? " late" : ""}</span>
         </div>
-        <button type="button" className={buttonClass("ghost")} onClick={() => setEditing(true)}>Edit</button>
+        {canEdit ? <button type="button" className={buttonClass("ghost")} onClick={() => setEditing(true)}>Edit</button> : <span className="text-xs text-muted">View only</span>}
       </article>
     );
   }

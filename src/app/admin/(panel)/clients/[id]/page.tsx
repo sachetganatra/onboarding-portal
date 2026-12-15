@@ -9,7 +9,8 @@ import { TaskBoard } from "@/components/admin/task-board";
 import { CopyField } from "@/components/copy-field";
 import { ANSWER_PARTS, ReadOnlyLaunch, type AnswerPart } from "@/components/read-only-launch";
 import { Notice } from "@/components/ui";
-import { currentSession, sessionPath } from "@/lib/session-path";
+import { canEditLaunches } from "@/lib/admin-users";
+import { currentAdminSession, sessionPath } from "@/lib/session-path";
 import { cx } from "@/lib/cx";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,9 @@ export default async function ClientAdminPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const session = await currentSession();
+  const sessionUser = await currentAdminSession();
+  const session = sessionUser?.token ?? "";
+  const canEdit = sessionUser ? canEditLaunches(sessionUser) : false;
   const client = await getClient(id);
   if (!client) notFound();
   const tasks = client.tasks.map(toDraft);
@@ -108,7 +111,7 @@ export default async function ClientAdminPage({
                 assetBase={`/api/admin/asset/${client.id}`}
                 clientId={client.id}
                 mainContact={client.mainContactName}
-                allowCorrections
+                allowCorrections={canEdit}
                 part={answerPart}
               />
             </div>
@@ -116,10 +119,10 @@ export default async function ClientAdminPage({
             <p className="text-sm leading-6">Nothing here yet. They have not submitted the form. Use Send the form until they do.</p>
           )
         ) : null}
-        {tab === "tasks" ? <TaskBoard client={client} /> : null}
+        {tab === "tasks" ? <TaskBoard client={client} canEdit={canEdit} /> : null}
         {tab === "approvals" ? (
           <div className="space-y-4">
-            <ApprovalsPanel client={client} />
+            <ApprovalsPanel client={client} canEdit={canEdit} />
           </div>
         ) : null}
       </div>

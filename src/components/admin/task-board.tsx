@@ -38,7 +38,7 @@ function unfinished(task: { applicable: boolean; status: string }) {
   return task.applicable && ["open", "in_progress", "blocked"].includes(task.status);
 }
 
-export function TaskBoard({ client }: { client: FullClient }) {
+export function TaskBoard({ client, canEdit = true }: { client: FullClient; canEdit?: boolean }) {
   const tasks = client.tasks;
   const warnings = scheduleWarnings(tasks.map((task) => ({ key: task.key, dueDate: task.dueDate, applicable: task.applicable, status: task.status })));
   const corrections = tasks.filter((task) => task.key.startsWith("correction:"));
@@ -56,9 +56,9 @@ export function TaskBoard({ client }: { client: FullClient }) {
       {groups.map((group) => {
         const rows = group.keys.map((key) => tasks.find((task) => task.key === key)).filter((task): task is (typeof tasks)[number] => Boolean(task));
         if (rows.length === 0) return null;
-        return <TaskGroup key={group.title} title={group.title} blurb={group.blurb} tasks={rows} clientId={client.id} changes={client.dateChanges} />;
+        return <TaskGroup key={group.title} title={group.title} blurb={group.blurb} tasks={rows} clientId={client.id} changes={client.dateChanges} canEdit={canEdit} />;
       })}
-      {loose.length > 0 ? <TaskGroup title="Other" blurb="Anything that does not sit in the four steps." tasks={loose} clientId={client.id} changes={client.dateChanges} /> : null}
+      {loose.length > 0 ? <TaskGroup title="Other" blurb="Anything that does not sit in the four steps." tasks={loose} clientId={client.id} changes={client.dateChanges} canEdit={canEdit} /> : null}
     </div>
   );
 }
@@ -69,12 +69,14 @@ function TaskGroup({
   tasks,
   clientId,
   changes,
+  canEdit = true,
 }: {
   title: string;
   blurb: string;
   tasks: FullClient["tasks"];
   clientId: string;
   changes: FullClient["dateChanges"];
+  canEdit?: boolean;
 }) {
   return (
     <details className="rounded-2xl border border-line bg-white shadow-card">
@@ -111,7 +113,7 @@ function TaskGroup({
               reason: change.reason,
             })),
           };
-          return <TaskEditor key={task.id} task={model} />;
+          return <TaskEditor key={task.id} task={model} canEdit={canEdit} />;
         })}
       </div>
     </details>
