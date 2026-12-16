@@ -180,6 +180,7 @@ export function emptyIntake(input?: {
       bookingNotes: textField(),
     },
     knowledge: {
+      salesCallLinks: textField(),
       sources: input?.sources ?? sampleSources(input?.website ?? "https://example.com"),
     },
     first30: {
@@ -297,6 +298,10 @@ export function normalizeIntake(input: IntakeDocument): IntakeDocument {
       target: input.first30.target.value?.trim() ? input.first30.target : input.first30.primaryOutcome,
     },
     recordings: { items },
+    knowledge: {
+      ...input.knowledge,
+      salesCallLinks: input.knowledge.salesCallLinks ?? textField(),
+    },
     leads: {
       ...input.leads,
       bookingNotes: input.leads.bookingNotes ?? textField(),

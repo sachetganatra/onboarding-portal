@@ -40,6 +40,10 @@ export function ReadOnlyLaunch({
   const due = addBusinessDays(todayIso(), 1);
   const onPart = (id: AnswerPart) => !part || part === id;
   const Frame = part ? OpenBlock : Section;
+  const salesCallLinks = (intake.knowledge.salesCallLinks?.value ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
   return (
     <div className="space-y-6">
       {onPart("overview") ? <Frame title="At a glance">
@@ -141,6 +145,13 @@ export function ReadOnlyLaunch({
         </div>
       </Frame> : null}
       {onPart("rules") ? <Frame title="Knowledge">
+        {salesCallLinks.length > 0 ? (
+          <FactCard
+            title="Sales call recordings"
+            job="Links used to train the agent on product language"
+            rows={salesCallLinks.map((link, index) => [`Link ${index + 1}`, link] as [string, string])}
+          />
+        ) : null}
         <div className="grid gap-3 lg:grid-cols-2">
         {intake.knowledge.sources.map((source) => (
           <FactCard

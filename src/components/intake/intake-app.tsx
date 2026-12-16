@@ -823,9 +823,72 @@ function LeadsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
 }
 
 function KnowledgeStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
+  const salesCallLinks = parseCtaLines(doc.knowledge.salesCallLinks?.value);
+
+  function setSalesCallLinks(lines: string[]) {
+    edit((draft) => {
+      draft.knowledge.salesCallLinks = textField(lines.join("\n"));
+    });
+  }
+
   return (
-    <div className="space-y-6">
-      <SectionIntro title="Knowledge">These are the public pages and files the agent may learn from. Prefer visitor-safe content. Add a short note when the agent should phrase something carefully.</SectionIntro>
+    <div className="space-y-8">
+      <SectionIntro title="Knowledge">
+        Start with sales call recordings so we can train the agent on how your team explains the product. Then add the public pages and files it may learn from.
+      </SectionIntro>
+
+      <section className="space-y-4">
+        <FieldHelp
+          label="Sales call recordings"
+          help="Share as many sales call recordings or transcripts as you can — Loom, Gong, Drive, or any playable link. We feed these into the agent so it picks up your product language, objections, and how your team pitches."
+          example="https://drive.google.com/file/d/…"
+        >
+          <div className="space-y-2">
+            {salesCallLinks.map((line, index) => (
+              <div key={`sales-call-${index}`} className="flex gap-2">
+                <input
+                  data-testid={`sales-call-link-${index}`}
+                  className={fieldClass}
+                  value={line}
+                  placeholder={index === 0 ? "https://… (Gong, Loom, Drive, etc.)" : "https://…"}
+                  onChange={(event) => {
+                    const next = [...salesCallLinks];
+                    next[index] = event.target.value;
+                    setSalesCallLinks(next);
+                  }}
+                />
+                {salesCallLinks.length > 1 ? (
+                  <button
+                    type="button"
+                    className={buttonClass("ghost")}
+                    onClick={() => setSalesCallLinks(salesCallLinks.filter((_, i) => i !== index))}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
+            {salesCallLinks.length < 20 ? (
+              <button
+                type="button"
+                data-testid="add-sales-call-link"
+                className={buttonClass("ghost")}
+                onClick={() => setSalesCallLinks([...salesCallLinks, ""])}
+              >
+                Add another sales call link
+              </button>
+            ) : null}
+          </div>
+        </FieldHelp>
+      </section>
+
+      <section className="space-y-5 border-t border-line pt-8">
+        <div>
+          <h3 className="text-lg font-medium">Pages and files</h3>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            Prefer visitor-safe content. Add a short note when the agent should phrase something carefully.
+          </p>
+        </div>
       {doc.knowledge.sources.map((source, index) => (
         <article key={source.id} className="space-y-3 border-t border-line pt-5">
           {source.conflict ? <Notice tone="warn">{source.conflict.message}</Notice> : null}
@@ -848,25 +911,26 @@ function KnowledgeStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recip
           <button type="button" className={buttonClass("ghost")} onClick={() => edit((draft) => { draft.knowledge.sources = draft.knowledge.sources.filter((entry) => entry.id !== source.id); })}>Remove</button>
         </article>
       ))}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass("ghost")} onClick={() => edit((draft) => {
-          draft.knowledge.sources.push({
-            id: `src_${crypto.randomUUID().slice(0, 8)}`,
-            label: textField(""),
-            url: textField(""),
-            kind: "link",
-            uploadName: null,
-            assetKey: null,
-            classification: answered("internal_reference"),
-            excerpt: textField(""),
-            conflict: null,
-          });
-        })}>Add a page</button>
-        <label className={buttonClass("ghost")}>
-          Add a file
-          <input type="file" className="sr-only" onChange={(event) => void uploadSource(token, event.target.files?.[0], edit)} />
-        </label>
-      </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={buttonClass("ghost")} onClick={() => edit((draft) => {
+            draft.knowledge.sources.push({
+              id: `src_${crypto.randomUUID().slice(0, 8)}`,
+              label: textField(""),
+              url: textField(""),
+              kind: "link",
+              uploadName: null,
+              assetKey: null,
+              classification: answered("internal_reference"),
+              excerpt: textField(""),
+              conflict: null,
+            });
+          })}>Add a page</button>
+          <label className={buttonClass("ghost")}>
+            Add a file
+            <input type="file" className="sr-only" onChange={(event) => void uploadSource(token, event.target.files?.[0], edit)} />
+          </label>
+        </div>
+      </section>
     </div>
   );
 }

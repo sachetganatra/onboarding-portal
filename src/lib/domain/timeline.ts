@@ -126,7 +126,7 @@ export function buildInitialTasks(input: ScheduleInput): TaskDraft[] {
     task({
       key: "sources",
       title: TASK_TITLES.sources,
-      detail: "Classify each source and approve the visitor-safe wording.",
+      detail: "Share sales call links when you can, then classify each source and approve visitor-safe wording.",
       category: "intake",
       ownerName: main,
       ownerSide: "client",

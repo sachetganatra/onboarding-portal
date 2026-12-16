@@ -202,6 +202,11 @@ export const intakeSchema = z.object({
     bookingNotes: trackedSchema(z.string().max(2000)).optional(),
   }),
   knowledge: z.object({
+    /**
+     * Links to sales call recordings or transcripts (one URL per line).
+     * Used to train the agent on how the team explains the product.
+     */
+    salesCallLinks: trackedSchema(z.string().max(8000)).optional(),
     sources: z.array(knowledgeSourceSchema).max(30),
   }),
   first30: z.object({
