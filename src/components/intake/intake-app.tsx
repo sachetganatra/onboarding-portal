@@ -21,6 +21,7 @@ import {
   type LauncherStyle,
   type LeadField,
   type OutcomeMetric,
+  type Presentation,
   type RecordingItem,
   type StepId,
   type TechnicalDocument,
@@ -419,7 +420,17 @@ function parseCtaLines(value: string | null | undefined): string[] {
 
 function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
   const walks = walkthroughs(doc);
+  const presentation = doc.useCases.presentation ?? walks[0]?.presentation ?? "message";
   const ctaLines = parseCtaLines(doc.useCases.ctaButtons?.value);
+
+  function choosePresentation(mode: Presentation) {
+    edit((draft) => {
+      draft.useCases.presentation = mode;
+      for (const item of draft.useCases.experiences) {
+        if (item.type.value === "walkthrough") item.presentation = mode;
+      }
+    });
+  }
 
   function setCtaLines(lines: string[]) {
     edit((draft) => {
@@ -430,10 +441,33 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
   return (
     <div className="space-y-10">
       <SectionIntro title="Product flows">
-        Write the call-to-action button labels you want, then add the walkthroughs the agent should lead visitors through.
+        Choose how CTA buttons should appear for visitors, write the button labels, then add the walkthroughs the agent should lead them through.
       </SectionIntro>
 
       <section className="space-y-4">
+        <FieldHelp
+          label="Where should CTA buttons show?"
+          help="Pick how visitors see your call-to-action buttons. Chat message keeps them in the conversation. Short form shows a compact starter with the buttons before they continue."
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(["message", "form"] as Presentation[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`cta-presentation-${mode}`}
+                aria-pressed={presentation === mode}
+                onClick={() => choosePresentation(mode)}
+                className={presentation === mode ? "rounded-xl border-2 border-accent bg-accentSoft p-3 text-left" : "rounded-xl border border-line bg-white p-3 text-left"}
+              >
+                <span className="mb-2 block text-sm font-medium">{mode === "message" ? "As a chat message" : "As a short form"}</span>
+                <UseCasePreview mode={mode} title={mode === "message" ? "Book a demo" : "Ready for next steps?"} />
+              </button>
+            ))}
+          </div>
+        </FieldHelp>
+      </section>
+
+      <section className="space-y-4 border-t border-line pt-8">
         <FieldHelp
           label="CTA buttons"
           help="Type the exact button text visitors should see. Add one field per button. Leave blank or remove any you do not need — CTAs are optional."
@@ -528,6 +562,28 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
           draft.useCases.experiences.push(item);
         })}>Add a walkthrough</button>
       </section>
+    </div>
+  );
+}
+
+function UseCasePreview({ mode, title }: { mode: Presentation; title: string }) {
+  if (mode === "form") {
+    return (
+      <div className="mt-3 max-w-sm rounded-xl border border-line bg-paper p-4">
+        <p className="text-[11px] uppercase tracking-[0.16em] text-muted">Form</p>
+        <p className="mt-3 text-sm">{title}</p>
+        <div className="mt-3 space-y-2">
+          <div className="h-8 rounded-md border border-line" />
+          <div className="h-8 rounded-md border border-line" />
+          <div className="h-8 w-24 rounded-full bg-ink" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 max-w-sm rounded-xl border border-line bg-paper p-4">
+      <p className="text-[11px] uppercase tracking-[0.16em] text-muted">Message</p>
+      <div className="mt-3 ml-auto w-4/5 rounded-2xl rounded-br-sm border border-line bg-card px-3 py-2 text-sm">{title}</div>
     </div>
   );
 }
