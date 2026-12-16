@@ -21,7 +21,6 @@ import {
   type LauncherStyle,
   type LeadField,
   type OutcomeMetric,
-  type Presentation,
   type RecordingItem,
   type StepId,
   type TechnicalDocument,
@@ -413,38 +412,64 @@ function GoalsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
   );
 }
 
+function parseCtaLines(value: string | null | undefined): string[] {
+  const lines = (value ?? "").split("\n");
+  return lines.length > 0 ? lines : [""];
+}
+
 function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
   const walks = walkthroughs(doc);
-  const presentation = doc.useCases.presentation ?? walks[0]?.presentation ?? "message";
+  const ctaLines = parseCtaLines(doc.useCases.ctaButtons?.value);
 
-  function choosePresentation(mode: Presentation) {
+  function setCtaLines(lines: string[]) {
     edit((draft) => {
-      draft.useCases.presentation = mode;
-      for (const item of draft.useCases.experiences) {
-        if (item.type.value === "walkthrough") item.presentation = mode;
-      }
+      draft.useCases.ctaButtons = textField(lines.join("\n"));
     });
   }
 
   return (
     <div className="space-y-10">
       <SectionIntro title="Product flows">
-        Write the call-to-action buttons you want available, then add the walkthroughs the agent should lead visitors through.
+        Write the call-to-action button labels you want, then add the walkthroughs the agent should lead visitors through.
       </SectionIntro>
 
       <section className="space-y-4">
         <FieldHelp
           label="CTA buttons"
-          help="Write the button labels or actions you want after a walkthrough ends. One per line is fine. Skip any you do not need — an ending CTA is optional."
-          example={"Book a demo\nTalk to sales\nDownload the pricing PDF"}
+          help="Type the exact button text visitors should see. Add one field per button. Leave blank or remove any you do not need — CTAs are optional."
+          example="Book a demo"
         >
-          <VoiceTextarea
-            testId="cta-buttons"
-            value={doc.useCases.ctaButtons?.value ?? ""}
-            onChange={(next) => edit((draft) => { draft.useCases.ctaButtons = textField(next); })}
-            placeholder={"Book a demo\nTalk to sales\nDownload the pricing PDF"}
-            rows={5}
-          />
+          <div className="space-y-2">
+            {ctaLines.map((line, index) => (
+              <div key={`cta-line-${index}`} className="flex gap-2">
+                <input
+                  data-testid={`cta-button-${index}`}
+                  className={fieldClass}
+                  value={line}
+                  placeholder={index === 0 ? "Book a demo" : index === 1 ? "Talk to sales" : "Button label"}
+                  onChange={(event) => {
+                    const next = [...ctaLines];
+                    next[index] = event.target.value;
+                    setCtaLines(next);
+                  }}
+                />
+                {ctaLines.length > 1 ? (
+                  <button
+                    type="button"
+                    className={buttonClass("ghost")}
+                    onClick={() => setCtaLines(ctaLines.filter((_, i) => i !== index))}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
+            {ctaLines.length < 8 ? (
+              <button type="button" data-testid="add-cta-button" className={buttonClass("ghost")} onClick={() => setCtaLines([...ctaLines, ""])}>
+                Add another CTA button
+              </button>
+            ) : null}
+          </div>
         </FieldHelp>
       </section>
 
@@ -455,20 +480,6 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
             A walkthrough is a guided path through your product. Add a short screen recording, or write the clicks from the first screen to the end so we can rebuild it.
           </p>
         </div>
-
-        <FieldHelp
-          label="How should a walkthrough open?"
-          help="This controls how the agent presents a walkthrough when a visitor starts it. Chat message keeps them in the conversation. Short form shows a compact starter before the path begins."
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(["message", "form"] as Presentation[]).map((mode) => (
-              <button key={mode} type="button" aria-pressed={presentation === mode} onClick={() => choosePresentation(mode)} className={presentation === mode ? "rounded-xl border-2 border-accent bg-accentSoft p-3 text-left" : "rounded-xl border border-line bg-white p-3 text-left"}>
-                <span className="mb-2 block text-sm font-medium">{mode === "message" ? "As a chat message" : "As a short form"}</span>
-                <UseCasePreview mode={mode} title={mode === "message" ? "See how ordering works" : "Find the right plan"} />
-              </button>
-            ))}
-          </div>
-        </FieldHelp>
 
         {walks.length === 0 ? <p className="rounded-xl border border-dashed border-line bg-white px-4 py-3 text-sm text-muted">No walkthrough yet. Add one for each guided path you want in the launch.</p> : null}
         {doc.recordings.items.map((item, index) => {
@@ -517,28 +528,6 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
           draft.useCases.experiences.push(item);
         })}>Add a walkthrough</button>
       </section>
-    </div>
-  );
-}
-
-function UseCasePreview({ mode, title }: { mode: Presentation; title: string }) {
-  if (mode === "form") {
-    return (
-      <div className="mt-3 max-w-sm rounded-xl border border-line bg-paper p-4">
-        <p className="text-[11px] uppercase tracking-[0.16em] text-muted">Form</p>
-        <p className="mt-3 text-sm">{title}</p>
-        <div className="mt-3 space-y-2">
-          <div className="h-8 rounded-md border border-line" />
-          <div className="h-8 rounded-md border border-line" />
-          <div className="h-8 w-24 rounded-full bg-ink" />
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="mt-3 max-w-sm rounded-xl border border-line bg-paper p-4">
-      <p className="text-[11px] uppercase tracking-[0.16em] text-muted">Message</p>
-      <div className="mt-3 ml-auto w-4/5 rounded-2xl rounded-br-sm border border-line bg-card px-3 py-2 text-sm">{title}</div>
     </div>
   );
 }
