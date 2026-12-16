@@ -6,6 +6,10 @@ import { formatShortDate } from "@/lib/dates";
 import {
   AVATAR_SAMPLES,
   BUBBLE_EXAMPLE,
+  CTA_HELP,
+  CTA_LABELS,
+  CTA_OPTIONS,
+  DEFAULT_ENABLED_CTAS,
   DEFAULT_WELCOME,
   TRIGGER_LABELS,
   VOICE_SAMPLES,
@@ -17,7 +21,7 @@ import {
   stepForField,
   textField,
   walkthroughs,
-  type Experience,
+  type CtaType,
   type IntakeDocument,
   type LauncherStyle,
   type LeadField,
@@ -415,35 +419,35 @@ function GoalsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
 }
 
 function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
-  const qaFlows = [...doc.useCases.experiences].filter((item) => item.type.value !== "walkthrough").sort((a, b) => a.rank - b.rank);
   const walks = walkthroughs(doc);
-  const [padIds] = useState(() => [`exp_${crypto.randomUUID().slice(0, 8)}`, `exp_${crypto.randomUUID().slice(0, 8)}`]);
-  const [extras, setExtras] = useState<string[]>([]);
-  const missing = Math.max(0, 2 - qaFlows.length);
-  const unused = padIds.filter((id) => !qaFlows.some((item) => item.id === id)).slice(0, missing);
-  const ids = [
-    ...qaFlows.map((item) => item.id),
-    ...unused,
-    ...extras.filter((id) => !qaFlows.some((item) => item.id === id) && !unused.includes(id)),
-  ].slice(0, 12);
-  const presentation = doc.useCases.presentation ?? qaFlows[0]?.presentation ?? "message";
-
-  function mutate(id: string, recipe: (item: Experience) => void) {
-    edit((draft) => {
-      let item = draft.useCases.experiences.find((entry) => entry.id === id);
-      if (!item) {
-        item = blankExperience(id, draft.useCases.experiences.length + 1);
-        draft.useCases.experiences.push(item);
-      }
-      recipe(item);
-    });
-  }
+  const presentation = doc.useCases.presentation ?? walks[0]?.presentation ?? "message";
+  const enabledCtas = (doc.useCases.enabledCtas?.length ? doc.useCases.enabledCtas : [...DEFAULT_ENABLED_CTAS]) as CtaType[];
 
   function choosePresentation(mode: Presentation) {
     edit((draft) => {
       draft.useCases.presentation = mode;
       for (const item of draft.useCases.experiences) {
-        if (item.type.value !== "walkthrough") item.presentation = mode;
+        if (item.type.value === "walkthrough") item.presentation = mode;
+      }
+    });
+  }
+
+  function toggleCta(cta: CtaType) {
+    edit((draft) => {
+      const current = new Set(draft.useCases.enabledCtas?.length ? draft.useCases.enabledCtas : [...DEFAULT_ENABLED_CTAS]);
+      if (current.has(cta)) {
+        if (current.size === 1) return;
+        current.delete(cta);
+      } else {
+        current.add(cta);
+      }
+      const next = CTA_OPTIONS.filter((option) => current.has(option));
+      draft.useCases.enabledCtas = next;
+      const fallback = next[0] ?? "recap";
+      for (const row of draft.recordings.items) {
+        if (row.cta.status === "answer" && row.cta.value && !next.includes(row.cta.value)) {
+          row.cta = answered(fallback);
+        }
       }
     });
   }
@@ -451,13 +455,46 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
   return (
     <div className="space-y-10">
       <SectionIntro title="Product flows">
-        Tell us the journeys visitors should take with the agent. A Q&amp;A flow answers questions. A walkthrough is a guided path through your product — add a short video or write the click path so we can rebuild it.
+        Choose which call-to-action buttons can appear when a guided path ends, then add the walkthroughs the agent should lead visitors through.
       </SectionIntro>
 
-      <div className="space-y-3">
+      <section className="space-y-4">
         <FieldHelp
-          label="How should Q&A flows appear?"
-          help="This only affects question-and-answer flows. Walkthroughs always play as a guided path. Choose the layout visitors see when the agent offers a flow."
+          label="CTA buttons"
+          help="These are the actions a visitor can take when a walkthrough finishes. Turn on only the buttons you want available for this launch. You pick the specific ending for each walkthrough below."
+        >
+          <div className="space-y-2">
+            {CTA_OPTIONS.map((cta) => {
+              const on = enabledCtas.includes(cta);
+              return (
+                <label
+                  key={cta}
+                  data-testid={`cta-option-${cta}`}
+                  className={on ? "flex cursor-pointer gap-3 rounded-xl border-2 border-accent bg-accentSoft px-4 py-3" : "flex cursor-pointer gap-3 rounded-xl border border-line bg-white px-4 py-3"}
+                >
+                  <input type="checkbox" className="mt-1" checked={on} onChange={() => toggleCta(cta)} />
+                  <span>
+                    <span className="block text-sm font-medium">{CTA_LABELS[cta]}</span>
+                    <span className="mt-0.5 block text-sm leading-6 text-muted">{CTA_HELP[cta]}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </FieldHelp>
+      </section>
+
+      <section className="space-y-5 border-t border-line pt-8">
+        <div>
+          <h3 className="text-lg font-medium">Walkthroughs</h3>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            A walkthrough is a guided path through your product. Add a short screen recording, or write the clicks from the first screen to the end so we can rebuild it.
+          </p>
+        </div>
+
+        <FieldHelp
+          label="How should a walkthrough open?"
+          help="This controls how the agent presents a walkthrough when a visitor starts it. Chat message keeps them in the conversation. Short form shows a compact starter before the path begins."
         >
           <div className="grid gap-3 sm:grid-cols-2">
             {(["message", "form"] as Presentation[]).map((mode) => (
@@ -468,60 +505,20 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
             ))}
           </div>
         </FieldHelp>
-      </div>
 
-      <section className="space-y-5">
-        <div>
-          <h3 className="text-lg font-medium">Q&amp;A flows</h3>
-          <p className="mt-1 text-sm leading-6 text-muted">Name at least two. Each one is a job the agent can help with, like comparing plans or finding a product.</p>
-        </div>
-        {ids.map((id, index) => {
-          const experience = qaFlows.find((item) => item.id === id);
-          return (
-            <article key={id} className="space-y-4 rounded-2xl border border-line bg-paper p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-3">
-                <h4 className="text-sm font-medium">Flow {index + 1}</h4>
-                <button type="button" className={buttonClass("ghost")} onClick={() => {
-                  setExtras((current) => current.filter((entry) => entry !== id));
-                  edit((draft) => { draft.useCases.experiences = draft.useCases.experiences.filter((item) => item.id !== id); });
-                }}>Remove</button>
-              </div>
-              <FieldHelp label="Name" help="A short title visitors will recognize." example="Compare pricing plans">
-                <input data-testid={`use-case-title-${index}`} className={fieldClass} value={experience?.title.value ?? ""} onChange={(event) => mutate(id, (item) => { item.title = textField(event.target.value); })} />
-              </FieldHelp>
-              <FieldHelp label="What should the visitor get?" help="Describe the successful result in one or two sentences. This is what “done” looks like for this flow." example="The visitor leaves knowing which plan fits their team size.">
-                <VoiceTextarea
-                  testId={`use-case-outcome-${index}`}
-                  value={experience?.outcome.value ?? ""}
-                  onChange={(next) => mutate(id, (item) => { item.outcome = textField(next); })}
-                  placeholder="What should they understand or achieve?"
-                />
-              </FieldHelp>
-            </article>
-          );
-        })}
-        {ids.length < 12 ? (
-          <button type="button" data-testid="add-use-case" className={buttonClass("ghost")} onClick={() => setExtras((current) => [...current, `exp_${crypto.randomUUID().slice(0, 8)}`])}>Add another Q&amp;A flow</button>
-        ) : null}
-      </section>
-
-      <section className="space-y-5 border-t border-line pt-8">
-        <div>
-          <h3 className="text-lg font-medium">Walkthroughs</h3>
-          <p className="mt-1 text-sm leading-6 text-muted">Optional. Use these when the agent should lead someone through screens step by step. A 1–2 minute screen recording is ideal; if you do not have one, write the clicks from the first screen to the end.</p>
-        </div>
-        {walks.length === 0 ? <p className="rounded-xl border border-dashed border-line bg-white px-4 py-3 text-sm text-muted">No walkthrough yet. Skip this if your launch is questions only.</p> : null}
+        {walks.length === 0 ? <p className="rounded-xl border border-dashed border-line bg-white px-4 py-3 text-sm text-muted">No walkthrough yet. Add one for each guided path you want in the launch.</p> : null}
         {doc.recordings.items.map((item, index) => {
           const experience = walks.find((entry) => entry.id === item.experienceId);
           const path = item.clickPath.value || item.screens.value || "";
+          const ctaValue = (item.cta.value && enabledCtas.includes(item.cta.value) ? item.cta.value : enabledCtas[0]) ?? "recap";
           return (
             <article key={item.experienceId} className="space-y-4 rounded-2xl border border-line bg-paper p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3">
                 <h4 className="text-sm font-medium">Walkthrough {index + 1}</h4>
                 <button type="button" className={buttonClass("ghost")} onClick={() => edit((draft) => { draft.useCases.experiences = draft.useCases.experiences.filter((entry) => entry.id !== item.experienceId); })}>Remove</button>
               </div>
-              <FieldHelp label="Name" help="What this guided path is called." example="Checkout from product page">
-                <input className={fieldClass} placeholder="For example, Checkout" value={experience?.title.value ?? ""} onChange={(event) => edit((draft) => { const row = draft.useCases.experiences.find((entry) => entry.id === item.experienceId); if (row) row.title = textField(event.target.value); })} />
+              <FieldHelp label="Name" help="What this guided path is called for your team and for the visitor." example="Checkout from product page">
+                <input data-testid={`walkthrough-title-${index}`} className={fieldClass} placeholder="For example, Checkout" value={experience?.title.value ?? ""} onChange={(event) => edit((draft) => { const row = draft.useCases.experiences.find((entry) => entry.id === item.experienceId); if (row) row.title = textField(event.target.value); })} />
               </FieldHelp>
               <FieldHelp
                 label="Click path"
@@ -545,13 +542,33 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
                   <input data-testid={`recording-link-${item.experienceId}`} className={fieldClass} placeholder="Or paste a video link" value={item.link.value ?? ""} onChange={(event) => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) { row.sourceKind = answered("link"); row.link = textField(event.target.value); } })} />
                 </div>
               </FieldHelp>
+              <FieldHelp
+                label="Ending CTA"
+                help="Which of the CTA buttons above should appear when this walkthrough finishes."
+              >
+                <div className="flex flex-wrap gap-2">
+                  {enabledCtas.map((cta) => (
+                    <button
+                      key={cta}
+                      type="button"
+                      data-testid={`walkthrough-cta-${item.experienceId}-${cta}`}
+                      className={buttonClass(ctaValue === cta ? "primary" : "ghost")}
+                      onClick={() => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) row.cta = answered(cta); })}
+                    >
+                      {CTA_LABELS[cta]}
+                    </button>
+                  ))}
+                </div>
+              </FieldHelp>
             </article>
           );
         })}
-        <button type="button" className={buttonClass()} onClick={() => edit((draft) => {
+        <button type="button" data-testid="add-walkthrough" className={buttonClass()} onClick={() => edit((draft) => {
           const item = blankExperience(`exp_${crypto.randomUUID().slice(0, 8)}`, draft.useCases.experiences.length + 1);
           item.type = answered("walkthrough");
           item.title = textField("");
+          item.outcome = textField("The visitor finishes this guided path and reaches the end result.");
+          item.presentation = draft.useCases.presentation ?? "message";
           draft.useCases.experiences.push(item);
         })}>Add a walkthrough</button>
       </section>
@@ -611,35 +628,61 @@ async function uploadRecording(token: string, experienceId: string, file: File |
 
 function RestrictionsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void }) {
   const fields: Array<["screens" | "actions" | "data" | "topics", string, string, string, string]> = [
-    ["screens", "Screens to avoid", "restriction-screens", "Pages or UI the agent must never open or show.", "Billing settings, admin console, another customer’s account"],
-    ["actions", "Actions to avoid", "restriction-actions", "Things the agent must never do on the visitor’s behalf.", "Apply a discount, delete data, submit a payment"],
-    ["data", "Data to avoid", "restriction-data", "Information that must stay out of answers and on-screen displays.", "Other customers’ orders, internal cost margins, private notes"],
-    ["topics", "Topics to avoid", "restriction-topics", "Subjects the agent should refuse or deflect.", "Competitors’ pricing gossip, legal advice, passwords"],
+    [
+      "screens",
+      "Screens to avoid",
+      "restriction-screens",
+      "List every page, modal, or product area the agent must never open, navigate to, or show on screen. If a visitor asks for something that lives only on these screens, the agent should refuse and stay elsewhere.",
+      "Billing settings, admin console, another customer’s account, internal tooling",
+    ],
+    [
+      "actions",
+      "Actions to avoid",
+      "restriction-actions",
+      "List things the agent must never do for a visitor — clicks, form submits, account changes, or purchases. Prefer concrete verbs so the build team can encode hard stops.",
+      "Apply a discount, delete data, submit a payment, change account ownership",
+    ],
+    [
+      "data",
+      "Data to avoid",
+      "restriction-data",
+      "List information that must never appear in answers, captions, or on-screen highlights. Include anything private, competitive, or internal that a visitor should not see.",
+      "Other customers’ orders, internal cost margins, private notes, unpublished roadmap items",
+    ],
+    [
+      "topics",
+      "Topics to avoid",
+      "restriction-topics",
+      "List subjects the agent should refuse or deflect, even if a visitor asks directly. The agent can acknowledge the question and steer back to supported product help.",
+      "Competitors’ pricing gossip, legal or medical advice, passwords or recovery codes",
+    ],
   ];
   return (
     <div className="space-y-6">
-      <SectionIntro title="Restrictions">A few clear lines keep the agent in bounds. Write what is off-limits. Tick Not applicable only when that category truly has nothing to exclude.</SectionIntro>
+      <SectionIntro title="Restrictions">
+        A few clear lines keep the agent in bounds. Write what is off-limits in plain language. Tick Not applicable only when that category truly has nothing to exclude.
+      </SectionIntro>
       {fields.map(([key, label, testId, help, example]) => {
         const field = doc.restrictions[key];
         const na = field.status === "not_applicable";
         return (
-          <div key={key} id={`field-restrictions-${key}`} className="space-y-2 border-t border-line pt-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium">{label}</p>
-              <label className="flex items-center gap-2 text-sm text-muted">
+          <div key={key} id={`field-restrictions-${key}`} className="space-y-3 border-t border-line pt-5">
+            <div className="flex items-start justify-between gap-3">
+              <FieldHelp label={label} help={help} example={example} className="min-w-0 flex-1">
+                {na ? null : (
+                  <VoiceTextarea
+                    testId={testId}
+                    value={field.value ?? ""}
+                    onChange={(next) => edit((draft) => { draft.restrictions[key] = textField(next); })}
+                  />
+                )}
+              </FieldHelp>
+              <label className="mt-0.5 flex shrink-0 items-center gap-2 text-sm text-muted">
                 <input type="checkbox" checked={na} onChange={(event) => edit((draft) => { draft.restrictions[key] = event.target.checked ? { status: "not_applicable", value: null, pendingOwner: null, pendingDue: null } : textField(field.value ?? ""); })} />
                 Not applicable
               </label>
             </div>
-            {na ? null : (
-              <FieldHelp label={label} help={help} example={example}>
-                <VoiceTextarea
-                  testId={testId}
-                  value={field.value ?? ""}
-                  onChange={(next) => edit((draft) => { draft.restrictions[key] = textField(next); })}
-                />
-              </FieldHelp>
-            )}
+            {na ? <p className="text-xs text-muted">Marked not applicable — nothing in this category is off-limits.</p> : null}
           </div>
         );
       })}

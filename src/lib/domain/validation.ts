@@ -245,7 +245,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
     push(issues, {
       code: "use_cases",
       severity: "block",
-      message: "Select at least one experience, or defer client choices.",
+      message: "Add at least one walkthrough, or defer client choices.",
       fieldKey: "useCases",
       step: "use-cases",
       deferrableBy: "choices",

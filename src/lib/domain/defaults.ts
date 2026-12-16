@@ -59,6 +59,16 @@ export const CTA_LABELS: Record<string, string> = {
   resource: "Resource link",
 };
 
+export const CTA_HELP: Record<string, string> = {
+  recap: "Summarize what the visitor just saw and leave them with a clear next step in chat.",
+  another_demo: "Offer a button to start a different walkthrough when this one ends.",
+  lead_form: "Show your lead capture form so they can leave contact details.",
+  booking: "Offer a meeting booking when they finish (needs booking turned on under Leads).",
+  resource: "Send them to a page or file, such as a pricing sheet or help article.",
+};
+
+export const DEFAULT_ENABLED_CTAS = ["recap", "lead_form", "booking"] as const;
+
 export const SOURCE_CLASS_LABELS: Record<string, string> = {
   visitor_answers: "Visitor answers",
   approved_excerpt: "Approved excerpt only",
@@ -137,7 +147,11 @@ export function emptyIntake(input?: {
       approverSameAsMain: Boolean(input?.approverSameAsMain),
       approver: answered(approver),
     },
-    useCases: { presentation: "message", experiences: [] },
+    useCases: {
+      presentation: "message",
+      enabledCtas: [...DEFAULT_ENABLED_CTAS],
+      experiences: [],
+    },
     recordings: { items: [] },
     restrictions: {
       screens: textField(),
@@ -243,20 +257,37 @@ function copyContact(field: IntakeDocument["contacts"]["main"], source: ContactD
 
 /** Keep recording rows aligned with walkthroughs, and copy "same as main" contacts. */
 export function normalizeIntake(input: IntakeDocument): IntakeDocument {
-  const presentation = input.useCases.presentation ?? input.useCases.experiences.find((item) => item.type.value !== "walkthrough")?.presentation ?? "message";
+  const presentation =
+    input.useCases.presentation ??
+    input.useCases.experiences.find((item) => item.type.value === "walkthrough")?.presentation ??
+    input.useCases.experiences.find((item) => item.type.value !== "walkthrough")?.presentation ??
+    "message";
+  const enabledCtas = (input.useCases.enabledCtas?.length ? input.useCases.enabledCtas : [...DEFAULT_ENABLED_CTAS]).filter(
+    (value, index, list) => list.indexOf(value) === index,
+  );
   const experiences = [...input.useCases.experiences]
     .sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id))
     .map((experience, index) => ({
       ...experience,
       rank: index + 1,
-      presentation: experience.type.value === "walkthrough" ? experience.presentation ?? "message" : presentation,
+      presentation: experience.type.value === "walkthrough" ? presentation : experience.presentation ?? presentation,
     }));
 
   const walkIds = experiences
     .filter((experience) => experience.type.status === "answer" && experience.type.value === "walkthrough")
     .map((experience) => experience.id);
   const existing = new Map(input.recordings.items.map((item) => [item.experienceId, item]));
-  const items = walkIds.map((id) => existing.get(id) ?? emptyRecording(id));
+  const fallbackCta = enabledCtas[0] ?? "recap";
+  const items = walkIds.map((id) => {
+    const row = existing.get(id) ?? emptyRecording(id);
+    if (row.cta.status === "answer" && row.cta.value && !enabledCtas.includes(row.cta.value)) {
+      return { ...row, cta: answered(fallbackCta) };
+    }
+    if (row.cta.status !== "answer" || !row.cta.value) {
+      return { ...row, cta: answered(fallbackCta) };
+    }
+    return row;
+  });
 
   let contacts = input.contacts;
   if (contacts.technicalSameAsMain && contacts.main.status === "answer" && contacts.main.value) {
@@ -269,7 +300,7 @@ export function normalizeIntake(input: IntakeDocument): IntakeDocument {
   return {
     ...input,
     contacts,
-    useCases: { presentation, experiences },
+    useCases: { presentation, enabledCtas, experiences },
     first30: {
       ...input.first30,
       target: input.first30.target.value?.trim() ? input.first30.target : input.first30.primaryOutcome,

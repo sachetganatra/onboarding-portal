@@ -42,7 +42,7 @@ export function launchSummary(intake: IntakeDocument, technical?: TechnicalDocum
     },
     {
       label: "Recordings",
-      value: walkthroughs(intake).length === 0 ? "Not required — question-and-answer only" : `${walkthroughs(intake).length} walkthrough${walkthroughs(intake).length === 1 ? "" : "s"}`,
+      value: walkthroughs(intake).length === 0 ? "Not added yet" : `${walkthroughs(intake).length} walkthrough${walkthroughs(intake).length === 1 ? "" : "s"}`,
     },
   ];
   if (technical) {

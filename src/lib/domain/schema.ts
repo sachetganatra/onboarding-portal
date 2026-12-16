@@ -72,7 +72,7 @@ export const experienceSchema = z.object({
   title: trackedSchema(z.string().max(200)),
   outcome: trackedSchema(z.string().max(600)),
   type: trackedSchema(experienceTypeSchema),
-  /** How the visitor sees this use case. Walkthroughs ignore it. */
+  /** How the walkthrough opens for the visitor (chat message vs short form). */
   presentation: presentationSchema.optional(),
   rank: z.number().int().min(1).max(50),
   custom: z.boolean(),
@@ -81,6 +81,7 @@ export type Experience = z.infer<typeof experienceSchema>;
 
 export const ctaSchema = z.enum(["recap", "another_demo", "lead_form", "booking", "resource"]);
 export type CtaType = z.infer<typeof ctaSchema>;
+export const CTA_OPTIONS = ["recap", "another_demo", "lead_form", "booking", "resource"] as const satisfies readonly CtaType[];
 
 export const recordingSchema = z.object({
   experienceId: z.string().min(1).max(80),
@@ -163,6 +164,8 @@ export const intakeSchema = z.object({
   }),
   useCases: z.object({
     presentation: presentationSchema.optional(),
+    /** Which end-of-walkthrough CTA buttons this launch should offer. */
+    enabledCtas: z.array(ctaSchema).max(5).optional(),
     experiences: z.array(experienceSchema).max(12),
   }),
   recordings: z.object({
