@@ -15,7 +15,10 @@ import {
   planDateChange,
   releaseBlockers,
   scopeBlockers,
+  suggestedClientTaskStatus,
+  syncClientProgressTasks,
   textField,
+  coerceIntakeDocument,
   type IntakeDocument,
   type PortalSnapshot,
   type TechnicalDocument,
@@ -386,5 +389,24 @@ describe("validation rules", () => {
     assert.equal(once.recordings.items.length, 1);
     assert.equal(once.recordings.items[0].experienceId, "exp_order");
     assert.deepEqual(twice, once);
+  });
+
+  it("coerces empty pendingDue so drafts stay savable", () => {
+    const raw = structuredClone(minimalIntake()) as Record<string, unknown>;
+    const contacts = raw.contacts as { main: { pendingDue: string | null } };
+    contacts.main.pendingDue = "";
+    const parsed = coerceIntakeDocument(raw);
+    assert.equal(parsed.contacts.main.pendingDue, null);
+  });
+
+  it("marks client tasks done when sections are filled", () => {
+    const state = snapshot();
+    assert.equal(suggestedClientTaskStatus(state, "choices"), "done");
+    assert.equal(suggestedClientTaskStatus(state, "sources"), "done");
+    assert.equal(suggestedClientTaskStatus(state, "recordings"), "not_applicable");
+    assert.equal(suggestedClientTaskStatus(state, "technical"), "done");
+    const synced = syncClientProgressTasks(state, state.tasks.map((task) => ({ ...task, status: "open", applicable: true })));
+    assert.equal(synced.find((task) => task.key === "choices")?.status, "done");
+    assert.equal(synced.find((task) => task.key === "recordings")?.status, "not_applicable");
   });
 });

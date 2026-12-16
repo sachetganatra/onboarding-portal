@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { startTransition, useCallback, useRef, useState } from "react";
 
 export type SaveState = "saved" | "saving" | "retry";
 
@@ -11,6 +11,7 @@ export function useAutosave<T>(url: string, initial: T) {
   const seq = useRef(0);
   const timer = useRef<number | null>(null);
   const latest = useRef(initial);
+  const dirty = useRef(false);
   latest.current = value;
 
   const persist = useCallback(
@@ -29,6 +30,7 @@ export function useAutosave<T>(url: string, initial: T) {
           setError(body.error ?? "Could not save");
           return;
         }
+        dirty.current = false;
         setSaveState("saved");
         setError(null);
       } catch {
@@ -44,10 +46,11 @@ export function useAutosave<T>(url: string, initial: T) {
     (recipe: T | ((current: T) => T)) => {
       const next = typeof recipe === "function" ? (recipe as (current: T) => T)(latest.current) : recipe;
       latest.current = next;
-      setValue(next);
+      dirty.current = true;
+      startTransition(() => setValue(next));
       const mySeq = ++seq.current;
       if (timer.current) window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => void persist(next, mySeq), 700);
+      timer.current = window.setTimeout(() => void persist(next, mySeq), 900);
     },
     [persist],
   );
@@ -58,12 +61,14 @@ export function useAutosave<T>(url: string, initial: T) {
   }, [persist]);
 
   const flush = useCallback(() => {
-    if (!timer.current) return;
-    window.clearTimeout(timer.current);
-    timer.current = null;
+    if (timer.current) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+    if (!dirty.current && saveState !== "retry") return;
     const mySeq = ++seq.current;
     void persist(latest.current, mySeq);
-  }, [persist]);
+  }, [persist, saveState]);
 
   return { value, update, saveState, error, retry, flush };
 }

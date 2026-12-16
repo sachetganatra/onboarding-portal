@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatShortDate } from "@/lib/dates";
 import {
@@ -86,10 +86,13 @@ export function IntakeApp(props: Props) {
     document.getElementById(`field-${props.focus.replaceAll(".", "-")}`)?.scrollIntoView({ block: "center" });
   }, [props.focus, step]);
 
+  const previousStep = useRef(step);
   useEffect(() => {
     if (props.readOnly) return;
+    const from = previousStep.current;
+    previousStep.current = step;
     autosave.flush();
-    technicalSave.flush();
+    if (from === "technical" || step === "technical") technicalSave.flush();
   }, [step]);
 
   function edit(recipe: (draft: IntakeDocument) => void) {
@@ -97,6 +100,7 @@ export function IntakeApp(props: Props) {
     autosave.update((current) => {
       const next = structuredClone(current);
       recipe(next);
+      // Normalize only when contacts/walkthroughs can drift — keeps typing snappy.
       return normalizeIntake(next);
     });
   }
@@ -108,6 +112,10 @@ export function IntakeApp(props: Props) {
       recipe(next);
       return next;
     });
+  }
+
+  function goToStep(next: StepId) {
+    startTransition(() => setStep(next));
   }
 
   function saveProfile(nextName: string, nextDate: string) {
@@ -157,7 +165,7 @@ export function IntakeApp(props: Props) {
         <p className="mb-4 text-sm font-medium">{companyName}</p>
         <nav className="flex max-w-full gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5">
           {STEPS.map((item, index) => (
-            <button key={item.id} type="button" data-testid={`step-${item.id}`} onClick={() => setStep(item.id)} className={cx("shrink-0 rounded-lg px-3 py-2 text-left text-sm lg:px-3", step === item.id ? "bg-white font-medium text-ink shadow-sm" : "text-muted hover:text-ink")}>
+            <button key={item.id} type="button" data-testid={`step-${item.id}`} onClick={() => goToStep(item.id)} className={cx("shrink-0 rounded-lg px-3 py-2 text-left text-sm transition-colors lg:px-3", step === item.id ? "bg-white font-medium text-ink shadow-sm" : "text-muted hover:text-ink")}>
               <span className={cx("mr-2 text-xs", step === item.id ? "text-accent" : "text-muted")}>{String(index + 1).padStart(2, "0")}</span>
               {item.label}
             </button>
@@ -174,13 +182,13 @@ export function IntakeApp(props: Props) {
           {props.readOnly ? <span className="rounded-full bg-blueSoft px-3 py-1 text-sm font-medium text-blue">View only</span> : <SaveStatus state={saveState} error={autosave.error ?? technicalSave.error} onRetry={() => { autosave.retry(); technicalSave.retry(); }} />}
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-white">
-          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${((stepIndex + 1) / STEPS.length) * 100}%` }} />
+          <div className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out" style={{ width: `${((stepIndex + 1) / STEPS.length) * 100}%` }} />
         </div>
         {corrections.length > 0 ? (
           <Notice tone="warn">
             {corrections.map((task) => (
               <p key={task.key}>
-                <button type="button" className="font-medium underline" onClick={() => setStep(stepForField(task.fieldKey))}>{task.title}</button>
+                <button type="button" className="font-medium underline" onClick={() => goToStep(stepForField(task.fieldKey))}>{task.title}</button>
                 {" · "}{task.ownerName} · {formatShortDate(task.dueDate)}. {task.detail}
               </p>
             ))}
@@ -204,14 +212,14 @@ export function IntakeApp(props: Props) {
               submitted={submitted}
               scopeApprovedAt={props.scopeApprovedAt}
               submitError={submitError}
-              onJump={setStep}
+              onJump={goToStep}
               onSubmit={() => void submit()}
             />
           ) : null}
           </fieldset>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-            <button type="button" className={buttonClass("ghost")} onClick={() => setStep(neighbor(step, -1))} disabled={step === "welcome"}>Back</button>
-            {step === "review" ? null : <button type="button" className={buttonClass()} onClick={() => setStep(neighbor(step, 1))}>Continue</button>}
+            <button type="button" className={buttonClass("ghost")} onClick={() => goToStep(neighbor(step, -1))} disabled={step === "welcome"}>Back</button>
+            {step === "review" ? null : <button type="button" className={buttonClass()} onClick={() => goToStep(neighbor(step, 1))}>Continue</button>}
           </div>
         </section>
         <p className="text-xs leading-5 text-muted">Most of this takes under 20 minutes, plus time to record a walkthrough. Do not enter passwords, API keys, or recovery codes.</p>
@@ -384,20 +392,15 @@ function GoalsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
 
 function UseCasesStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void }) {
   const saved = [...doc.useCases.experiences].filter((item) => item.type.value !== "walkthrough").sort((a, b) => a.rank - b.rank);
-  const pads = useRef<string[]>([]);
+  const [padIds] = useState(() => [`exp_${crypto.randomUUID().slice(0, 8)}`, `exp_${crypto.randomUUID().slice(0, 8)}`]);
   const [extras, setExtras] = useState<string[]>([]);
   const missing = Math.max(0, 2 - saved.length);
-  const unused = pads.current.filter((id) => !saved.some((item) => item.id === id));
-  while (unused.length < missing) {
-    const id = `exp_${crypto.randomUUID().slice(0, 8)}`;
-    pads.current.push(id);
-    unused.push(id);
-  }
+  const unused = padIds.filter((id) => !saved.some((item) => item.id === id)).slice(0, missing);
   const ids = [
     ...saved.map((item) => item.id),
-    ...unused.slice(0, missing),
+    ...unused,
     ...extras.filter((id) => !saved.some((item) => item.id === id) && !unused.includes(id)),
-  ];
+  ].slice(0, 12);
 
   function mutate(id: string, recipe: (item: Experience) => void) {
     edit((draft) => {
@@ -441,7 +444,6 @@ function UseCasesStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draf
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-sm font-medium">Flow {index + 1}</h3>
               <button type="button" className={buttonClass("ghost")} onClick={() => {
-                pads.current = pads.current.filter((entry) => entry !== id);
                 setExtras((current) => current.filter((entry) => entry !== id));
                 edit((draft) => { draft.useCases.experiences = draft.useCases.experiences.filter((item) => item.id !== id); });
               }}>Remove</button>
@@ -455,7 +457,9 @@ function UseCasesStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draf
           </article>
         );
       })}
-      <button type="button" data-testid="add-use-case" className={buttonClass("ghost")} onClick={() => setExtras((current) => [...current, `exp_${crypto.randomUUID().slice(0, 8)}`])}>Add another use case</button>
+      {ids.length < 12 ? (
+        <button type="button" data-testid="add-use-case" className={buttonClass("ghost")} onClick={() => setExtras((current) => [...current, `exp_${crypto.randomUUID().slice(0, 8)}`])}>Add another use case</button>
+      ) : null}
     </div>
   );
 }
@@ -589,17 +593,28 @@ function AgentStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
   const showBubble = doc.agent.showBubble !== false;
   const [voiceQuery, setVoiceQuery] = useState("");
   const [playing, setPlaying] = useState("");
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const [avatarLimit, setAvatarLimit] = useState(15);
+  const [voiceLimit, setVoiceLimit] = useState(12);
   function play(sample: (typeof VOICE_SAMPLES)[number]) {
-    if (!audio.current) audio.current = new Audio();
-    const player = audio.current;
-    player.pause();
-    player.src = sample.src;
+    if (typeof window === "undefined" || !window.speechSynthesis) {
+      setPlaying("");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(
+      `Hi, I'm ${sample.name.split(" - ")[0] || sample.name}. I can help visitors find what they need.`,
+    );
+    const hash = [...sample.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    utterance.pitch = 0.85 + ((hash % 40) / 100);
+    utterance.rate = 0.92 + ((hash % 20) / 100);
+    utterance.onend = () => setPlaying("");
+    utterance.onerror = () => setPlaying("");
     setPlaying(sample.id);
-    player.onended = () => setPlaying("");
-    void player.play();
+    window.speechSynthesis.speak(utterance);
   }
   const voices = VOICE_SAMPLES.filter((sample) => sample.name.toLowerCase().includes(voiceQuery.trim().toLowerCase()));
+  const visibleAvatars = AVATAR_SAMPLES.slice(0, avatarLimit);
+  const visibleVoices = voices.slice(0, voiceLimit);
   return (
     <div className="space-y-8">
       <SectionIntro title="Agent">This is who visitors meet. Most teams launch guided and gated: a clear path, and a short form before the conversation starts. Then choose a face, a voice, and where the agent sits on the page.</SectionIntro>
@@ -626,29 +641,39 @@ function AgentStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
         <p className="mb-2 text-sm font-medium">Choose a face</p>
         <p className="mb-3 text-sm text-muted">These are the portraits available for this launch. Select the one that should represent you.</p>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
-          {AVATAR_SAMPLES.map((sample) => {
+          {visibleAvatars.map((sample) => {
             const selected = doc.agent.avatarSampleId.value === sample.id;
             return (
               <button key={sample.id} type="button" data-testid={`avatar-${sample.id}`} aria-pressed={selected} onClick={() => edit((draft) => { draft.agent.avatarSampleId = textField(sample.id); })} className={selected ? "rounded-2xl border-2 border-accent bg-accentSoft p-1.5 text-left" : "rounded-2xl border border-line bg-white p-1.5 text-left hover:border-blue"}>
-                <img src={sample.src} alt={sample.name} width={240} height={240} loading="lazy" decoding="async" className="aspect-square w-full rounded-xl object-cover" />
+                <img src={sample.src} alt={sample.name} width={240} height={240} loading="lazy" decoding="async" className="aspect-square w-full rounded-xl object-cover bg-paper" />
                 <span className="mt-1.5 block text-center text-xs text-muted">{sample.name}</span>
               </button>
             );
           })}
         </div>
+        {avatarLimit < AVATAR_SAMPLES.length ? (
+          <button type="button" className={`${buttonClass("ghost")} mt-3`} onClick={() => setAvatarLimit((current) => Math.min(current + 15, AVATAR_SAMPLES.length))}>
+            Show more faces
+          </button>
+        ) : null}
       </div>
       <div>
         <p className="mb-2 text-sm font-medium">Voice</p>
-        <p className="mb-3 text-sm text-muted">Play a sample, then choose the voice that should speak for this launch.</p>
+        <p className="mb-3 text-sm text-muted">Play a sample with your browser’s speech engine, then choose the voice for this launch.</p>
         <input className={`${fieldClass} mb-3`} placeholder="Search voices" value={voiceQuery} onChange={(event) => setVoiceQuery(event.target.value)} />
         <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-          {voices.map((sample) => (
+          {visibleVoices.map((sample) => (
             <div key={sample.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3 py-2">
               <button type="button" data-testid={`voice-${sample.id}`} className={buttonClass(doc.agent.voiceSampleId.value === sample.id ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.agent.voiceSampleId = textField(sample.id); })}>{sample.name}</button>
               <button type="button" className={buttonClass("ghost")} onClick={() => play(sample)}>{playing === sample.id ? "Playing" : "Play"}</button>
             </div>
           ))}
         </div>
+        {voiceLimit < voices.length ? (
+          <button type="button" className={`${buttonClass("ghost")} mt-3`} onClick={() => setVoiceLimit((current) => Math.min(current + 12, voices.length))}>
+            Show more voices
+          </button>
+        ) : null}
       </div>
       <div>
         <label className="block text-sm font-medium">Introduction message

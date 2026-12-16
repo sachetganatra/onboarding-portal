@@ -8,6 +8,9 @@ import {
   buildWindow,
   canApproveScope,
   canSubmit,
+  coerceIntakeDocument,
+  coerceTechnicalDocument,
+  describeParseFailure,
   emptyIntake,
   emptyTechnical,
   findSecrets,
@@ -17,6 +20,7 @@ import {
   planDateChange,
   releaseBlockers,
   secretMessage,
+  syncClientProgressTasks,
   syncRecordingApplicability,
   walkthroughs,
   type IntakeDocument,
@@ -262,11 +266,13 @@ export async function saveIntakeDocument(clientId: string, raw: unknown): Promis
   if (!client) throw new PortalError("This launch no longer exists.", 404);
   let intake: IntakeDocument;
   try {
-    intake = normalizeIntake(parseIntake(raw));
-  } catch {
-    throw new PortalError("Those answers were not in a savable shape.");
+    intake = normalizeIntake(coerceIntakeDocument(raw));
+  } catch (error) {
+    throw new PortalError(describeParseFailure(error));
   }
-  const synced = syncRecordingApplicability(client.tasks.map(toDraft), walkthroughs(intake).length > 0);
+  const technical = readTechnical(client);
+  const recordingSynced = syncRecordingApplicability(client.tasks.map(toDraft), walkthroughs(intake).length > 0);
+  const progress = syncClientProgressTasks(snapshotOf(client, intake, technical), recordingSynced);
   const columns = contactColumns(intake);
   const stale = await markScopeStale(client);
   await prisma.$transaction(async (tx) => {
@@ -274,7 +280,7 @@ export async function saveIntakeDocument(clientId: string, raw: unknown): Promis
       where: { id: clientId },
       data: { intake: json(intake), ...columns, ...stale },
     });
-    for (const task of synced) {
+    for (const task of progress) {
       const current = client.tasks.find((item) => item.key === task.key);
       if (!current) continue;
       if (current.applicable === task.applicable && current.status === task.status) continue;
@@ -287,7 +293,7 @@ export async function saveIntakeDocument(clientId: string, raw: unknown): Promis
       main: columns.mainContactName,
       technical: columns.technicalContactName,
       approver: columns.approverName,
-      installer: readTechnical(client).installation.installer.value?.trim() || "",
+      installer: technical.installation.installer.value?.trim() || "",
     });
   });
   return intake;
@@ -340,10 +346,12 @@ export async function saveTechnicalDocument(clientId: string, raw: unknown): Pro
   if (!client) throw new PortalError("This launch no longer exists.", 404);
   let technical: TechnicalDocument;
   try {
-    technical = parseTechnical(raw);
-  } catch {
-    throw new PortalError("Those answers were not in a savable shape.");
+    technical = coerceTechnicalDocument(raw);
+  } catch (error) {
+    throw new PortalError(describeParseFailure(error));
   }
+  const intake = readIntake(client);
+  const progress = syncClientProgressTasks(snapshotOf(client, intake, technical), client.tasks.map(toDraft));
   const stale = await markScopeStale(client);
   const installer = technical.installation.installer.value?.trim() || "";
   await prisma.$transaction(async (tx) => {
@@ -351,6 +359,15 @@ export async function saveTechnicalDocument(clientId: string, raw: unknown): Pro
       where: { id: clientId },
       data: { technical: json(technical), ...stale },
     });
+    for (const task of progress) {
+      const current = client.tasks.find((item) => item.key === task.key);
+      if (!current) continue;
+      if (current.applicable === task.applicable && current.status === task.status) continue;
+      await tx.task.update({
+        where: { id: current.id },
+        data: { applicable: task.applicable, status: task.status },
+      });
+    }
     await refreshOwners(tx, client, {
       main: client.mainContactName,
       technical: client.technicalContactName,
@@ -390,14 +407,52 @@ async function refreshOwners(
 export async function submitIntake(clientId: string, submittedBy: string) {
   const client = await getClient(clientId);
   if (!client) throw new PortalError("This launch no longer exists.", 404);
-  const decision = canSubmit(snapshotOf(client));
+  const snapshot = snapshotOf(client);
+  const decision = canSubmit(snapshot);
   if (!decision.ok) {
     throw new PortalError(decision.blockers[0]?.message ?? "Acknowledge the tour before submitting.");
   }
-  await prisma.client.update({
-    where: { id: clientId },
-    data: { submittedAt: new Date(), submittedBy: submittedBy.trim() || client.mainContactName },
+  const progress = syncClientProgressTasks(snapshot, client.tasks.map(toDraft));
+  await prisma.$transaction(async (tx) => {
+    await tx.client.update({
+      where: { id: clientId },
+      data: { submittedAt: new Date(), submittedBy: submittedBy.trim() || client.mainContactName },
+    });
+    for (const task of progress) {
+      const current = client.tasks.find((item) => item.key === task.key);
+      if (!current) continue;
+      if (current.applicable === task.applicable && current.status === task.status) continue;
+      await tx.task.update({
+        where: { id: current.id },
+        data: { applicable: task.applicable, status: task.status },
+      });
+    }
   });
+}
+
+/** Bring choices/sources/recordings/technical in line with the saved answers (e.g. after an older submit). */
+export async function reconcileClientProgress(clientId: string): Promise<FullClient | null> {
+  const client = await getClient(clientId);
+  if (!client) return null;
+  const snapshot = snapshotOf(client);
+  const recordingSynced = syncRecordingApplicability(client.tasks.map(toDraft), walkthroughs(snapshot.intake).length > 0);
+  const progress = syncClientProgressTasks(snapshot, recordingSynced);
+  const changes = progress.filter((task) => {
+    const current = client.tasks.find((item) => item.key === task.key);
+    return current && (current.applicable !== task.applicable || current.status !== task.status);
+  });
+  if (changes.length === 0) return client;
+  await prisma.$transaction(async (tx) => {
+    for (const task of changes) {
+      const current = client.tasks.find((item) => item.key === task.key);
+      if (!current) continue;
+      await tx.task.update({
+        where: { id: current.id },
+        data: { applicable: task.applicable, status: task.status },
+      });
+    }
+  });
+  return getClient(clientId);
 }
 
 export async function updateTask(input: {

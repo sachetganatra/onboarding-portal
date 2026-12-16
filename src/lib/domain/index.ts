@@ -8,3 +8,4 @@ export * from "./secrets";
 export * from "./validation";
 export * from "./timeline";
 export * from "./present";
+export * from "./coerce";

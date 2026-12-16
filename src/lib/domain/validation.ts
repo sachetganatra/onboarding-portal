@@ -898,3 +898,65 @@ export function releaseBlockers(snapshot: PortalSnapshot): Issue[] {
 export function clientOutstanding(snapshot: PortalSnapshot): Issue[] {
   return scopeBlockers(snapshot);
 }
+
+const CLIENT_PROGRESS_KEYS = ["choices", "sources", "recordings", "technical"] as const;
+export type ClientProgressKey = (typeof CLIENT_PROGRESS_KEYS)[number];
+
+/** Derive choices/sources/recordings/technical task status from what the client has filled. */
+export function suggestedClientTaskStatus(
+  snapshot: PortalSnapshot,
+  key: ClientProgressKey,
+): "open" | "in_progress" | "done" | "not_applicable" {
+  const task = snapshot.tasks.find((item) => item.key === key);
+  if (task && !task.applicable) return "not_applicable";
+  if (key === "recordings" && walkthroughs(snapshot.intake).length === 0) return "not_applicable";
+  const blocked = assess(snapshot).some((issue) => issue.severity === "block" && issue.deferrableBy === key);
+  if (!blocked) return "done";
+  if (task?.status === "in_progress" || task?.status === "done") return "in_progress";
+  return sectionStarted(snapshot, key) ? "in_progress" : "open";
+}
+
+function sectionStarted(snapshot: PortalSnapshot, key: ClientProgressKey): boolean {
+  const intake = snapshot.intake;
+  const technical = snapshot.technical;
+  if (key === "choices") {
+    return (
+      intake.useCases.experiences.some((item) => Boolean(item.title.value?.trim() || item.outcome.value?.trim())) ||
+      Boolean(intake.restrictions.screens.value?.trim()) ||
+      Boolean(intake.agent.avatarSampleId.value?.trim()) ||
+      Boolean(intake.first30.primaryOutcome.value?.trim())
+    );
+  }
+  if (key === "sources") {
+    return intake.knowledge.sources.some(
+      (source) =>
+        (source.classification.value === "visitor_answers" && Boolean(source.excerpt.value?.trim())) ||
+        (source.classification.value === "approved_excerpt" && Boolean(source.excerpt.value?.trim())),
+    );
+  }
+  if (key === "recordings") {
+    return intake.recordings.items.some(
+      (item) => Boolean(item.link.value?.trim()) || Boolean(item.uploadName.value?.trim()) || Boolean(item.clickPath.value?.trim()),
+    );
+  }
+  return Boolean(
+    technical.productAccess.sandboxUrl.value?.trim() ||
+      technical.productAccess.loginMethod.value?.trim() ||
+      technical.installation.pageRules.value?.trim(),
+  );
+}
+
+export function syncClientProgressTasks<T extends { key: string; status: string; applicable: boolean }>(
+  snapshot: PortalSnapshot,
+  tasks: T[],
+): T[] {
+  return tasks.map((task) => {
+    if (!(CLIENT_PROGRESS_KEYS as readonly string[]).includes(task.key)) return task;
+    if (task.status === "deferred") return task;
+    const next = suggestedClientTaskStatus(snapshot, task.key as ClientProgressKey);
+    if (next === "not_applicable") {
+      return { ...task, applicable: false, status: "not_applicable" };
+    }
+    return { ...task, applicable: true, status: next };
+  });
+}

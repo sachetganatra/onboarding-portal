@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getClient, readIntake, readTechnical, toDraft } from "@/lib/client-service";
+import { getClient, readIntake, readTechnical, reconcileClientProgress, toDraft } from "@/lib/client-service";
 import { formatShortDate, formatTimestamp } from "@/lib/dates";
 import { AVATAR_SAMPLES, VOICE_SAMPLES, bookingOn, nextOpenTask, walkthroughs } from "@/lib/domain";
 import { launchLinks, requestOrigin } from "@/lib/links";
@@ -52,7 +52,7 @@ export default async function ClientAdminPage({
   const sessionUser = await currentAdminSession();
   const session = sessionUser?.token ?? "";
   const canEdit = sessionUser ? canEditLaunches(sessionUser) : false;
-  const client = await getClient(id);
+  const client = (await reconcileClientProgress(id)) ?? (await getClient(id));
   if (!client) notFound();
   const tasks = client.tasks.map(toDraft);
   const next = nextOpenTask(tasks);
