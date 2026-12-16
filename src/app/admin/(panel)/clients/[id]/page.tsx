@@ -32,7 +32,6 @@ const CLIENT_SECTIONS = [
   "Goals and traffic",
   "Agent",
   "Product flows",
-  "Walkthroughs",
   "Restrictions",
   "Leads",
   "Knowledge",

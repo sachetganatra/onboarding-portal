@@ -45,7 +45,6 @@ export const STEPS = [
   { id: "first-30", label: "Goals and traffic" },
   { id: "agent", label: "Agent" },
   { id: "use-cases", label: "Product flows" },
-  { id: "recordings", label: "Walkthroughs" },
   { id: "restrictions", label: "Restrictions" },
   { id: "leads", label: "Leads" },
   { id: "knowledge", label: "Knowledge" },

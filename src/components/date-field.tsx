@@ -71,7 +71,7 @@ export function DateField({
 
   return (
     <div ref={root} className="relative">
-      <span id={labelId} className="mb-1.5 block text-sm font-medium">{label}</span>
+      {label ? <span id={labelId} className="mb-1.5 block text-sm font-medium">{label}</span> : <span id={labelId} className="sr-only">Date</span>}
       <button
         type="button"
         data-testid={testId}

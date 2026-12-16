@@ -289,7 +289,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
         requireTracked(issues, pending, {
           key: `recordings.${item.experienceId}.link`,
           label: `${title} recording`,
-          step: "recordings",
+          step: "use-cases",
           required: true,
           naOk: false,
           deferrableBy: "recordings",
@@ -300,7 +300,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
           severity: "block",
           message: `${title} still needs a recording while that walkthrough is in scope.`,
           fieldKey: `recordings.${item.experienceId}.link`,
-          step: "recordings",
+          step: "use-cases",
           deferrableBy: "recordings",
         });
       } else if (!hasLink && !hasUpload) {
@@ -309,14 +309,14 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
           severity: "block",
           message: `${title} needs one playable link or an uploaded recording.`,
           fieldKey: `recordings.${item.experienceId}.link`,
-          step: "recordings",
+          step: "use-cases",
           deferrableBy: "recordings",
         });
       }
       requireTracked(issues, item.screens, {
         key: `recordings.${item.experienceId}.screens`,
         label: `${title} visitor-facing screens`,
-        step: "recordings",
+        step: "use-cases",
         required: true,
         naOk: false,
         deferrableBy: "recordings",
@@ -324,7 +324,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
       requireTracked(issues, item.clickPath, {
         key: `recordings.${item.experienceId}.clickPath`,
         label: `${title} click path`,
-        step: "recordings",
+        step: "use-cases",
         required: true,
         naOk: false,
         deferrableBy: "recordings",
@@ -332,7 +332,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
       requireTracked(issues, item.cta, {
         key: `recordings.${item.experienceId}.cta`,
         label: `${title} end CTA`,
-        step: "recordings",
+        step: "use-cases",
         required: true,
         naOk: false,
         deferrableBy: "recordings",
@@ -343,7 +343,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
           severity: "block",
           message: `${title} ends in a lead form, so lead collection has to be on.`,
           fieldKey: `recordings.${item.experienceId}.cta`,
-          step: "recordings",
+          step: "use-cases",
           deferrableBy: "recordings",
         });
       }
@@ -353,7 +353,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
           severity: "block",
           message: `${title} ends in booking, so booking has to be turned on.`,
           fieldKey: `recordings.${item.experienceId}.cta`,
-          step: "recordings",
+          step: "use-cases",
           deferrableBy: "recordings",
         });
       }
@@ -366,7 +366,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
             severity: "block",
             message: `${title} uses a next-demo ending. Point it at another selected walkthrough.`,
             fieldKey: `recordings.${item.experienceId}.ctaTarget`,
-            step: "recordings",
+            step: "use-cases",
             deferrableBy: "recordings",
           });
         }
@@ -375,7 +375,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
         requireTracked(issues, item.ctaResourceUrl, {
           key: `recordings.${item.experienceId}.resource`,
           label: `${title} resource link`,
-          step: "recordings",
+          step: "use-cases",
           required: true,
           naOk: false,
           deferrableBy: "recordings",
@@ -386,7 +386,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
             severity: "block",
             message: `${title} resource link needs to be an http(s) URL.`,
             fieldKey: `recordings.${item.experienceId}.resource`,
-            step: "recordings",
+            step: "use-cases",
             deferrableBy: "recordings",
           });
         }
@@ -398,7 +398,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
           severity: "warn",
           message: `${title} checklist is still open. It covers the start screen, each narrated click, intermediate screens, the final result, and the path to the next demo.`,
           fieldKey: `recordings.${item.experienceId}.link`,
-          step: "recordings",
+          step: "use-cases",
           deferrableBy: "recordings",
         });
       }

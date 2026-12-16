@@ -31,7 +31,9 @@ import type { TaskDraft } from "@/lib/domain";
 import { STEPS } from "@/lib/domain";
 import { cx } from "@/lib/cx";
 import { DateField } from "../date-field";
+import { FieldHelp } from "./field-help";
 import { LauncherOptions } from "./launcher-options";
+import { VoiceTextarea } from "./voice-field";
 import { TechnicalSections } from "../technical/technical-form";
 import { useAutosave } from "../use-autosave";
 import { Notice, buttonClass, fieldClass } from "../ui";
@@ -61,7 +63,7 @@ export function IntakeApp(props: Props) {
   const autosave = useAutosave<IntakeDocument>(`/api/public/intake/${props.token}`, props.initial);
   const technicalSave = useAutosave<TechnicalDocument>(`/api/public/technical/${props.token}`, props.technical);
   const doc = autosave.value;
-  const [step, setStep] = useState<StepId>(isStep(props.initialStep) ? props.initialStep : "welcome");
+  const [step, setStep] = useState<StepId>(normalizeStep(props.initialStep));
   const [submitted, setSubmitted] = useState(props.submittedAt);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState(props.companyName);
@@ -198,8 +200,7 @@ export function IntakeApp(props: Props) {
           <fieldset disabled={props.readOnly} className="view-only min-w-0 border-0 p-0">
           {step === "welcome" ? <WelcomeStep doc={doc} edit={edit} companyName={companyName} goLive={goLive} onProfile={saveProfile} /> : null}
           {step === "first-30" ? <GoalsStep doc={doc} edit={edit} token={props.token} /> : null}
-          {step === "use-cases" ? <UseCasesStep doc={doc} edit={edit} /> : null}
-          {step === "recordings" ? <RecordingsStep doc={doc} edit={edit} token={props.token} /> : null}
+          {step === "use-cases" ? <FlowsStep doc={doc} edit={edit} token={props.token} /> : null}
           {step === "restrictions" ? <RestrictionsStep doc={doc} edit={edit} /> : null}
           {step === "agent" ? <AgentStep doc={doc} edit={edit} /> : null}
           {step === "leads" ? <LeadsStep doc={doc} edit={edit} /> : null}
@@ -255,24 +256,28 @@ function WelcomeStep({
 }) {
   return (
     <div className="space-y-8">
-      <div>
-        <SectionIntro title="Your launch">This is the front door of the project. Confirm who we are building for, when you want to go live, and the three things the agent will and will not do on your site.</SectionIntro>
-      </div>
+      <SectionIntro title="Your launch">Confirm who we are building for, the target go-live date, and that you understand how the guided tour behaves on your site.</SectionIntro>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm">
-          Company name
-          <input className={`${fieldClass} mt-1.5`} value={companyName} onChange={(event) => onProfile(event.target.value, goLive)} />
-        </label>
-        <DateField label="Launch date" testId="launch-date" value={goLive} onChange={(iso) => onProfile(companyName, iso)} />
+        <FieldHelp label="Company name" help="The company this launch is for. Visitors will not see this field; it is for our shared project record.">
+          <input className={fieldClass} value={companyName} onChange={(event) => onProfile(event.target.value, goLive)} />
+        </FieldHelp>
+        <FieldHelp label="Launch date" help="Your preferred go-live date. It can move later if needed; we use it to schedule the work.">
+          <DateField label="" testId="launch-date" value={goLive} onChange={(iso) => onProfile(companyName, iso)} />
+        </FieldHelp>
       </div>
       <div className="space-y-4 border-t border-line pt-6">
-        <h3 className="text-sm font-medium">People</h3>
-        <ContactFields label="Main contact" field={doc.contacts.main} onField={(next) => edit((draft) => { draft.contacts.main = next; })} />
-        <SameAs name="technical contact" checked={doc.contacts.technicalSameAsMain} testId="technical-same" onChange={(checked) => edit((draft) => { draft.contacts.technicalSameAsMain = checked; })} />
-        {doc.contacts.technicalSameAsMain ? null : <ContactFields label="Technical contact" field={doc.contacts.technical} onField={(next) => edit((draft) => { draft.contacts.technical = next; })} />}
-        <SameAs name="final approver" checked={doc.contacts.approverSameAsMain} testId="approver-same" onChange={(checked) => edit((draft) => { draft.contacts.approverSameAsMain = checked; })} />
-        {doc.contacts.approverSameAsMain ? null : <ContactFields label="Final approver" field={doc.contacts.approver} onField={(next) => edit((draft) => { draft.contacts.approver = next; })} />}
-        <p className="text-xs text-muted">Final approval is requested separately from the person named here.</p>
+        <FieldHelp
+          label="People"
+          help="Main contact owns this form. Technical contact handles sandbox and install access. Final approver is the person who will sign off the scope — we request that separately."
+        >
+          <div className="space-y-3">
+            <ContactFields label="Main contact" field={doc.contacts.main} onField={(next) => edit((draft) => { draft.contacts.main = next; })} />
+            <SameAs name="technical contact" checked={doc.contacts.technicalSameAsMain} testId="technical-same" onChange={(checked) => edit((draft) => { draft.contacts.technicalSameAsMain = checked; })} />
+            {doc.contacts.technicalSameAsMain ? null : <ContactFields label="Technical contact" field={doc.contacts.technical} onField={(next) => edit((draft) => { draft.contacts.technical = next; })} />}
+            <SameAs name="final approver" checked={doc.contacts.approverSameAsMain} testId="approver-same" onChange={(checked) => edit((draft) => { draft.contacts.approverSameAsMain = checked; })} />
+            {doc.contacts.approverSameAsMain ? null : <ContactFields label="Final approver" field={doc.contacts.approver} onField={(next) => edit((draft) => { draft.contacts.approver = next; })} />}
+          </div>
+        </FieldHelp>
       </div>
       <div className="space-y-3 border-t border-line pt-6">
         <h3 className="text-sm font-medium">How the agent behaves</h3>
@@ -356,51 +361,72 @@ function GoalsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
   }
   return (
     <div className="space-y-5">
-      <SectionIntro title="Goals and traffic">Tell us what a strong first month looks like. One outcome is enough. If the numbers already live in a deck or export, upload that instead of retyping them.</SectionIntro>
-      <button type="button" data-testid="baseline" className={buttonClass(baseline ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.first30.establishBaseline = answered(!baseline); })}>
-        {baseline ? "Baseline selected" : "Establish a baseline first"}
-      </button>
+      <SectionIntro title="Goals and traffic">Tell us what a strong first month looks like. One clear outcome is enough. If the numbers already live in a deck or export, upload that instead of retyping them.</SectionIntro>
+      <FieldHelp
+        label="Start with a baseline?"
+        help="Turn this on if you do not have a target yet and want the first 30 days used only to measure how things perform today. Turn it off if you already know the outcome you want."
+      >
+        <button type="button" data-testid="baseline" className={buttonClass(baseline ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.first30.establishBaseline = answered(!baseline); })}>
+          {baseline ? "Baseline selected" : "Establish a baseline first"}
+        </button>
+      </FieldHelp>
       {baseline ? null : (
-        <label className="block text-sm">What should this launch achieve?
-          <textarea className={`${fieldClass} mt-1.5`} value={doc.first30.primaryOutcome.value ?? ""} onChange={(event) => edit((draft) => { const next = textField(event.target.value); draft.first30.primaryOutcome = next; draft.first30.target = next; })} />
-        </label>
+        <FieldHelp
+          label="What should this launch achieve?"
+          help="Write the business result you want in the first month — not a feature list. One sentence is enough."
+          example="Qualified product demos from website visitors who compared two plans."
+        >
+          <VoiceTextarea
+            value={doc.first30.primaryOutcome.value ?? ""}
+            onChange={(next) => edit((draft) => { const field = textField(next); draft.first30.primaryOutcome = field; draft.first30.target = field; })}
+          />
+        </FieldHelp>
       )}
-      <label className="block text-sm">Metric
-        <select className={`${fieldClass} mt-1.5`} value={doc.first30.metric.value ?? ""} onChange={(event) => edit((draft) => { draft.first30.metric = event.target.value ? answered(event.target.value as OutcomeMetric) : { status: "answer", value: null, pendingOwner: null, pendingDue: null }; })}>
+      <FieldHelp
+        label="Primary metric"
+        help="Which number should we watch to know this launch is working? Pick the closest match; you can refine later."
+      >
+        <select className={fieldClass} value={doc.first30.metric.value ?? ""} onChange={(event) => edit((draft) => { draft.first30.metric = event.target.value ? answered(event.target.value as OutcomeMetric) : { status: "answer", value: null, pendingOwner: null, pendingDue: null }; })}>
           <option value="">Not chosen yet</option>
           <option value="completed_tours">Completed tours</option>
           <option value="captured_leads">Captured leads</option>
           <option value="booked_meetings">Booked meetings</option>
         </select>
-      </label>
+      </FieldHelp>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm">Current traffic<input className={`${fieldClass} mt-1.5`} placeholder="Optional" value={doc.first30.existingTraffic.value ?? ""} onChange={(event) => edit((draft) => { draft.first30.existingTraffic = textField(event.target.value); })} /></label>
-        <label className="block text-sm">Current conversion<input className={`${fieldClass} mt-1.5`} placeholder="Optional" value={doc.first30.existingConversion.value ?? ""} onChange={(event) => edit((draft) => { draft.first30.existingConversion = textField(event.target.value); })} /></label>
+        <FieldHelp label="Current traffic" help="Optional. Rough weekly or monthly visitors to the pages where the agent will appear." example="~8k sessions / month on pricing">
+          <input className={fieldClass} placeholder="Optional" value={doc.first30.existingTraffic.value ?? ""} onChange={(event) => edit((draft) => { draft.first30.existingTraffic = textField(event.target.value); })} />
+        </FieldHelp>
+        <FieldHelp label="Current conversion" help="Optional. How those pages convert today (demo requests, signups, etc.)." example="~1.2% to demo form">
+          <input className={fieldClass} placeholder="Optional" value={doc.first30.existingConversion.value ?? ""} onChange={(event) => edit((draft) => { draft.first30.existingConversion = textField(event.target.value); })} />
+        </FieldHelp>
       </div>
-      <div className="rounded-xl border border-dashed border-blue/40 bg-blueSoft/40 p-4">
-        <p className="text-sm font-medium">Upload supporting numbers</p>
-        <p className="mt-1 text-sm text-muted">A spreadsheet, PDF, or screenshot. Under 4 MB. This saves with the rest of the section.</p>
-        <input className="mt-3 block text-sm" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={(event) => void uploadBrief(event.target.files?.[0])} />
-        {doc.first30.briefName?.value ? <p className="mt-2 text-sm">Saved file: {doc.first30.briefName.value}</p> : null}
-        {doc.first30.briefKey && doc.first30.briefName?.value?.match(/\.(png|jpe?g|webp)$/i) ? (
-          <img alt="" className="mt-3 max-h-48 rounded-lg border border-line" src={`/api/public/asset/${token}/${doc.first30.briefKey}`} />
-        ) : null}
-      </div>
+      <FieldHelp label="Upload supporting numbers" help="Optional spreadsheet, PDF, or screenshot under 4 MB. Use this if the targets already live in a slide or export.">
+        <div className="rounded-xl border border-dashed border-blue/40 bg-blueSoft/40 p-4">
+          <input className="block text-sm" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={(event) => void uploadBrief(event.target.files?.[0])} />
+          {doc.first30.briefName?.value ? <p className="mt-2 text-sm">Saved file: {doc.first30.briefName.value}</p> : null}
+          {doc.first30.briefKey && doc.first30.briefName?.value?.match(/\.(png|jpe?g|webp)$/i) ? (
+            <img alt="" className="mt-3 max-h-48 rounded-lg border border-line" src={`/api/public/asset/${token}/${doc.first30.briefKey}`} />
+          ) : null}
+        </div>
+      </FieldHelp>
     </div>
   );
 }
 
-function UseCasesStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void }) {
-  const saved = [...doc.useCases.experiences].filter((item) => item.type.value !== "walkthrough").sort((a, b) => a.rank - b.rank);
+function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
+  const qaFlows = [...doc.useCases.experiences].filter((item) => item.type.value !== "walkthrough").sort((a, b) => a.rank - b.rank);
+  const walks = walkthroughs(doc);
   const [padIds] = useState(() => [`exp_${crypto.randomUUID().slice(0, 8)}`, `exp_${crypto.randomUUID().slice(0, 8)}`]);
   const [extras, setExtras] = useState<string[]>([]);
-  const missing = Math.max(0, 2 - saved.length);
-  const unused = padIds.filter((id) => !saved.some((item) => item.id === id)).slice(0, missing);
+  const missing = Math.max(0, 2 - qaFlows.length);
+  const unused = padIds.filter((id) => !qaFlows.some((item) => item.id === id)).slice(0, missing);
   const ids = [
-    ...saved.map((item) => item.id),
+    ...qaFlows.map((item) => item.id),
     ...unused,
-    ...extras.filter((id) => !saved.some((item) => item.id === id) && !unused.includes(id)),
+    ...extras.filter((id) => !qaFlows.some((item) => item.id === id) && !unused.includes(id)),
   ].slice(0, 12);
+  const presentation = doc.useCases.presentation ?? qaFlows[0]?.presentation ?? "message";
 
   function mutate(id: string, recipe: (item: Experience) => void) {
     edit((draft) => {
@@ -413,7 +439,6 @@ function UseCasesStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draf
     });
   }
 
-  const presentation = doc.useCases.presentation ?? saved[0]?.presentation ?? "message";
   function choosePresentation(mode: Presentation) {
     edit((draft) => {
       draft.useCases.presentation = mode;
@@ -422,44 +447,114 @@ function UseCasesStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draf
       }
     });
   }
+
   return (
-    <div className="space-y-6">
-      <SectionIntro title="Product flows">A product flow is one journey you want a visitor to take, such as comparing plans or finishing checkout. Choose how every flow should appear, then name the first two.</SectionIntro>
-      <div>
-        <p className="mb-3 text-sm font-medium">How should visitors see the use cases?</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(["message", "form"] as Presentation[]).map((mode) => (
-            <button key={mode} type="button" aria-pressed={presentation === mode} onClick={() => choosePresentation(mode)} className={presentation === mode ? "rounded-xl border-2 border-accent bg-accentSoft p-3 text-left" : "rounded-xl border border-line bg-white p-3 text-left"}>
-              <span className="mb-2 block text-sm font-medium">{mode === "message" ? "As a message" : "As a form"}</span>
-              <UseCasePreview mode={mode} title={mode === "message" ? "See how ordering works" : "Find the right plan"} />
-            </button>
-          ))}
-        </div>
+    <div className="space-y-10">
+      <SectionIntro title="Product flows">
+        Tell us the journeys visitors should take with the agent. A Q&amp;A flow answers questions. A walkthrough is a guided path through your product — add a short video or write the click path so we can rebuild it.
+      </SectionIntro>
+
+      <div className="space-y-3">
+        <FieldHelp
+          label="How should Q&A flows appear?"
+          help="This only affects question-and-answer flows. Walkthroughs always play as a guided path. Choose the layout visitors see when the agent offers a flow."
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(["message", "form"] as Presentation[]).map((mode) => (
+              <button key={mode} type="button" aria-pressed={presentation === mode} onClick={() => choosePresentation(mode)} className={presentation === mode ? "rounded-xl border-2 border-accent bg-accentSoft p-3 text-left" : "rounded-xl border border-line bg-white p-3 text-left"}>
+                <span className="mb-2 block text-sm font-medium">{mode === "message" ? "As a chat message" : "As a short form"}</span>
+                <UseCasePreview mode={mode} title={mode === "message" ? "See how ordering works" : "Find the right plan"} />
+              </button>
+            ))}
+          </div>
+        </FieldHelp>
       </div>
-      {ids.map((id, index) => {
-        const experience = saved.find((item) => item.id === id);
-        const title = experience?.title.value ?? "";
-        return (
-          <article key={id} className="space-y-4 border-t border-line pt-6">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-medium">Flow {index + 1}</h3>
-              <button type="button" className={buttonClass("ghost")} onClick={() => {
-                setExtras((current) => current.filter((entry) => entry !== id));
-                edit((draft) => { draft.useCases.experiences = draft.useCases.experiences.filter((item) => item.id !== id); });
-              }}>Remove</button>
-            </div>
-            <label className="block text-sm">Name
-              <input data-testid={`use-case-title-${index}`} className={`${fieldClass} mt-1.5`} value={title} onChange={(event) => mutate(id, (item) => { item.title = textField(event.target.value); })} />
-            </label>
-            <label className="block text-sm">What should it show?
-              <textarea data-testid={`use-case-outcome-${index}`} className={`${fieldClass} mt-1.5`} value={experience?.outcome.value ?? ""} onChange={(event) => mutate(id, (item) => { item.outcome = textField(event.target.value); })} />
-            </label>
-          </article>
-        );
-      })}
-      {ids.length < 12 ? (
-        <button type="button" data-testid="add-use-case" className={buttonClass("ghost")} onClick={() => setExtras((current) => [...current, `exp_${crypto.randomUUID().slice(0, 8)}`])}>Add another use case</button>
-      ) : null}
+
+      <section className="space-y-5">
+        <div>
+          <h3 className="text-lg font-medium">Q&amp;A flows</h3>
+          <p className="mt-1 text-sm leading-6 text-muted">Name at least two. Each one is a job the agent can help with, like comparing plans or finding a product.</p>
+        </div>
+        {ids.map((id, index) => {
+          const experience = qaFlows.find((item) => item.id === id);
+          return (
+            <article key={id} className="space-y-4 rounded-2xl border border-line bg-paper p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="text-sm font-medium">Flow {index + 1}</h4>
+                <button type="button" className={buttonClass("ghost")} onClick={() => {
+                  setExtras((current) => current.filter((entry) => entry !== id));
+                  edit((draft) => { draft.useCases.experiences = draft.useCases.experiences.filter((item) => item.id !== id); });
+                }}>Remove</button>
+              </div>
+              <FieldHelp label="Name" help="A short title visitors will recognize." example="Compare pricing plans">
+                <input data-testid={`use-case-title-${index}`} className={fieldClass} value={experience?.title.value ?? ""} onChange={(event) => mutate(id, (item) => { item.title = textField(event.target.value); })} />
+              </FieldHelp>
+              <FieldHelp label="What should the visitor get?" help="Describe the successful result in one or two sentences. This is what “done” looks like for this flow." example="The visitor leaves knowing which plan fits their team size.">
+                <VoiceTextarea
+                  testId={`use-case-outcome-${index}`}
+                  value={experience?.outcome.value ?? ""}
+                  onChange={(next) => mutate(id, (item) => { item.outcome = textField(next); })}
+                  placeholder="What should they understand or achieve?"
+                />
+              </FieldHelp>
+            </article>
+          );
+        })}
+        {ids.length < 12 ? (
+          <button type="button" data-testid="add-use-case" className={buttonClass("ghost")} onClick={() => setExtras((current) => [...current, `exp_${crypto.randomUUID().slice(0, 8)}`])}>Add another Q&amp;A flow</button>
+        ) : null}
+      </section>
+
+      <section className="space-y-5 border-t border-line pt-8">
+        <div>
+          <h3 className="text-lg font-medium">Walkthroughs</h3>
+          <p className="mt-1 text-sm leading-6 text-muted">Optional. Use these when the agent should lead someone through screens step by step. A 1–2 minute screen recording is ideal; if you do not have one, write the clicks from the first screen to the end.</p>
+        </div>
+        {walks.length === 0 ? <p className="rounded-xl border border-dashed border-line bg-white px-4 py-3 text-sm text-muted">No walkthrough yet. Skip this if your launch is questions only.</p> : null}
+        {doc.recordings.items.map((item, index) => {
+          const experience = walks.find((entry) => entry.id === item.experienceId);
+          const path = item.clickPath.value || item.screens.value || "";
+          return (
+            <article key={item.experienceId} className="space-y-4 rounded-2xl border border-line bg-paper p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="text-sm font-medium">Walkthrough {index + 1}</h4>
+                <button type="button" className={buttonClass("ghost")} onClick={() => edit((draft) => { draft.useCases.experiences = draft.useCases.experiences.filter((entry) => entry.id !== item.experienceId); })}>Remove</button>
+              </div>
+              <FieldHelp label="Name" help="What this guided path is called." example="Checkout from product page">
+                <input className={fieldClass} placeholder="For example, Checkout" value={experience?.title.value ?? ""} onChange={(event) => edit((draft) => { const row = draft.useCases.experiences.find((entry) => entry.id === item.experienceId); if (row) row.title = textField(event.target.value); })} />
+              </FieldHelp>
+              <FieldHelp
+                label="Click path"
+                help="List the screens and clicks in order, starting from the first screen and ending at the result. Write it as if you are telling a colleague what to click."
+                example="Start on the product page. Open Pricing. Choose Annual. Confirm the plan."
+              >
+                <VoiceTextarea
+                  value={path}
+                  onChange={(next) => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) { const field = textField(next); row.clickPath = field; row.screens = field; } })}
+                  placeholder="Start on the product page. Open pricing. Confirm the plan."
+                />
+              </FieldHelp>
+              <FieldHelp
+                label="Video (optional)"
+                help="Upload a short recording under 4 MB, or paste a playable link (Loom, Drive, etc.). Either the video or a clear click path is enough."
+              >
+                <div className="space-y-2">
+                  <input type="file" accept="video/*" onChange={(event) => void uploadRecording(token, item.experienceId, event.target.files?.[0], edit)} />
+                  {item.uploadName.value ? <p className="text-xs text-muted">Uploaded: {item.uploadName.value}</p> : null}
+                  {item.assetKey ? <video className="max-h-48 w-full rounded-lg" controls src={`/api/public/asset/${token}/${item.assetKey}`} /> : null}
+                  <input data-testid={`recording-link-${item.experienceId}`} className={fieldClass} placeholder="Or paste a video link" value={item.link.value ?? ""} onChange={(event) => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) { row.sourceKind = answered("link"); row.link = textField(event.target.value); } })} />
+                </div>
+              </FieldHelp>
+            </article>
+          );
+        })}
+        <button type="button" className={buttonClass()} onClick={() => edit((draft) => {
+          const item = blankExperience(`exp_${crypto.randomUUID().slice(0, 8)}`, draft.useCases.experiences.length + 1);
+          item.type = answered("walkthrough");
+          item.title = textField("");
+          draft.useCases.experiences.push(item);
+        })}>Add a walkthrough</button>
+      </section>
     </div>
   );
 }
@@ -482,48 +577,6 @@ function UseCasePreview({ mode, title }: { mode: Presentation; title: string }) 
     <div className="mt-3 max-w-sm rounded-xl border border-line bg-paper p-4">
       <p className="text-[11px] uppercase tracking-[0.16em] text-muted">Message</p>
       <div className="mt-3 ml-auto w-4/5 rounded-2xl rounded-br-sm border border-line bg-card px-3 py-2 text-sm">{title}</div>
-    </div>
-  );
-}
-
-function RecordingsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
-  const walks = walkthroughs(doc);
-  return (
-    <div className="space-y-6">
-      <SectionIntro title="Walkthroughs">This is the part we rebuild by hand. Name the path, write the clicks from the first screen to the result, and add a video if you have one. A two-minute recording saves a week of guesswork.</SectionIntro>
-      {walks.length === 0 ? <p className="text-sm text-muted">No walkthrough yet.</p> : null}
-      {doc.recordings.items.map((item, index) => {
-        const experience = walks.find((entry) => entry.id === item.experienceId);
-        const title = experience?.title.value ?? "";
-        const path = item.clickPath.value || item.screens.value || "";
-        return (
-          <article key={item.experienceId} className="space-y-3 rounded-xl border border-line bg-paper p-4">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-medium">Walkthrough {index + 1}</h3>
-              <button type="button" className={buttonClass("ghost")} onClick={() => edit((draft) => { draft.useCases.experiences = draft.useCases.experiences.filter((entry) => entry.id !== item.experienceId); })}>Remove</button>
-            </div>
-            <label className="block text-sm">Name
-              <input className={`${fieldClass} mt-1.5`} placeholder="For example, Checkout" value={title} onChange={(event) => edit((draft) => { const row = draft.useCases.experiences.find((entry) => entry.id === item.experienceId); if (row) row.title = textField(event.target.value); })} />
-            </label>
-            <label className="block text-sm">Click path
-              <textarea className={`${fieldClass} mt-1.5`} placeholder="Start on the product page. Open pricing. Confirm the plan." value={path} onChange={(event) => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) { const next = textField(event.target.value); row.clickPath = next; row.screens = next; } })} />
-            </label>
-            <div className="space-y-2">
-              <p className="text-sm">Video</p>
-              <input type="file" accept="video/*" onChange={(event) => void uploadRecording(token, item.experienceId, event.target.files?.[0], edit)} />
-              {item.uploadName.value ? <p className="text-xs text-muted">Uploaded: {item.uploadName.value}</p> : null}
-              {item.assetKey ? <video className="max-h-48 w-full rounded-lg" controls src={`/api/public/asset/${token}/${item.assetKey}`} /> : null}
-              <input data-testid={`recording-link-${item.experienceId}`} className={fieldClass} placeholder="Or paste a video link" value={item.link.value ?? ""} onChange={(event) => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) { row.sourceKind = answered("link"); row.link = textField(event.target.value); } })} />
-            </div>
-          </article>
-        );
-      })}
-      <button type="button" className={buttonClass()} onClick={() => edit((draft) => {
-        const item = blankExperience(`exp_${crypto.randomUUID().slice(0, 8)}`, draft.useCases.experiences.length + 1);
-        item.type = answered("walkthrough");
-        item.title = textField("");
-        draft.useCases.experiences.push(item);
-      })}>Add a walkthrough</button>
     </div>
   );
 }
@@ -557,18 +610,16 @@ async function uploadRecording(token: string, experienceId: string, file: File |
 }
 
 function RestrictionsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void }) {
-  const fields: Array<["screens" | "actions" | "data" | "topics", string, string]> = [
-    ["screens", "Screens to avoid", "restriction-screens"],
-    ["actions", "Actions to avoid", "restriction-actions"],
-    ["data", "Data to avoid", "restriction-data"],
-    ["topics", "Topics to avoid", "restriction-topics"],
+  const fields: Array<["screens" | "actions" | "data" | "topics", string, string, string, string]> = [
+    ["screens", "Screens to avoid", "restriction-screens", "Pages or UI the agent must never open or show.", "Billing settings, admin console, another customer’s account"],
+    ["actions", "Actions to avoid", "restriction-actions", "Things the agent must never do on the visitor’s behalf.", "Apply a discount, delete data, submit a payment"],
+    ["data", "Data to avoid", "restriction-data", "Information that must stay out of answers and on-screen displays.", "Other customers’ orders, internal cost margins, private notes"],
+    ["topics", "Topics to avoid", "restriction-topics", "Subjects the agent should refuse or deflect.", "Competitors’ pricing gossip, legal advice, passwords"],
   ];
   return (
     <div className="space-y-6">
-      <div>
-        <SectionIntro title="Restrictions">A few clear lines keep the agent in bounds. For example: do not open billing, do not apply a discount, and do not show another customer’s orders. Tick Not applicable only when a line truly has nothing to exclude.</SectionIntro>
-      </div>
-      {fields.map(([key, label, testId]) => {
+      <SectionIntro title="Restrictions">A few clear lines keep the agent in bounds. Write what is off-limits. Tick Not applicable only when that category truly has nothing to exclude.</SectionIntro>
+      {fields.map(([key, label, testId, help, example]) => {
         const field = doc.restrictions[key];
         const na = field.status === "not_applicable";
         return (
@@ -580,7 +631,15 @@ function RestrictionsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (
                 Not applicable
               </label>
             </div>
-            {na ? null : <textarea data-testid={testId} className={fieldClass} value={field.value ?? ""} onChange={(event) => edit((draft) => { draft.restrictions[key] = textField(event.target.value); })} />}
+            {na ? null : (
+              <FieldHelp label={label} help={help} example={example}>
+                <VoiceTextarea
+                  testId={testId}
+                  value={field.value ?? ""}
+                  onChange={(next) => edit((draft) => { draft.restrictions[key] = textField(next); })}
+                />
+              </FieldHelp>
+            )}
           </div>
         );
       })}
@@ -593,53 +652,54 @@ function AgentStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
   const showBubble = doc.agent.showBubble !== false;
   const [voiceQuery, setVoiceQuery] = useState("");
   const [playing, setPlaying] = useState("");
+  const [playError, setPlayError] = useState<string | null>(null);
   const [avatarLimit, setAvatarLimit] = useState(15);
   const [voiceLimit, setVoiceLimit] = useState(12);
+  const audio = useRef<HTMLAudioElement | null>(null);
+
   function play(sample: (typeof VOICE_SAMPLES)[number]) {
-    if (typeof window === "undefined" || !window.speechSynthesis) {
-      setPlaying("");
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(
-      `Hi, I'm ${sample.name.split(" - ")[0] || sample.name}. I can help visitors find what they need.`,
-    );
-    const hash = [...sample.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    utterance.pitch = 0.85 + ((hash % 40) / 100);
-    utterance.rate = 0.92 + ((hash % 20) / 100);
-    utterance.onend = () => setPlaying("");
-    utterance.onerror = () => setPlaying("");
+    setPlayError(null);
+    if (!audio.current) audio.current = new Audio();
+    const player = audio.current;
+    player.pause();
+    player.currentTime = 0;
+    player.src = sample.src;
     setPlaying(sample.id);
-    window.speechSynthesis.speak(utterance);
+    player.onended = () => setPlaying("");
+    player.onerror = () => {
+      setPlaying("");
+      setPlayError("That sample could not play. Check your volume, or pick the voice without previewing.");
+    };
+    void player.play().catch(() => {
+      setPlaying("");
+      setPlayError("Playback was blocked. Click Play again after interacting with the page.");
+    });
   }
+
   const voices = VOICE_SAMPLES.filter((sample) => sample.name.toLowerCase().includes(voiceQuery.trim().toLowerCase()));
   const visibleAvatars = AVATAR_SAMPLES.slice(0, avatarLimit);
   const visibleVoices = voices.slice(0, voiceLimit);
   return (
     <div className="space-y-8">
-      <SectionIntro title="Agent">This is who visitors meet. Most teams launch guided and gated: a clear path, and a short form before the conversation starts. Then choose a face, a voice, and where the agent sits on the page.</SectionIntro>
-      <div className="space-y-3">
-        <p className="text-sm font-medium">How the conversation runs</p>
+      <SectionIntro title="Agent">This is who visitors meet on your site: how the talk starts, which face and voice to use, and where the agent sits on the page.</SectionIntro>
+      <FieldHelp label="How the conversation runs" help="Guided keeps visitors on your product flows until they ask a free question. Open-ended lets them ask anything from the start.">
         <div className="grid gap-3 sm:grid-cols-2">
           <ChoiceCard title="Guided" detail="The agent offers your product flows and stays on one path until a question ends it." suggested selected={doc.agent.conversationStyle.value !== "open"} onSelect={() => edit((draft) => { draft.agent.conversationStyle = answered("guided"); })} />
           <ChoiceCard title="Open-ended" detail="The visitor can ask anything. The agent answers from your pages and does not return to a script." suggested={false} selected={doc.agent.conversationStyle.value === "open"} onSelect={() => edit((draft) => { draft.agent.conversationStyle = answered("open"); })} />
         </div>
-      </div>
-      <div className="space-y-3">
-        <p className="text-sm font-medium">How a visitor enters</p>
+      </FieldHelp>
+      <FieldHelp label="How a visitor enters" help="Gated shows a short form before the chat so you know who they are. Ungated starts talking right away; you can still collect details later.">
         <div className="grid gap-3 sm:grid-cols-2">
           <ChoiceCard title="Gated" detail="A short form appears before the conversation. You learn who they are before the tour starts." suggested selected={doc.agent.entry.value !== "ungated"} onSelect={() => edit((draft) => { draft.agent.entry = answered("gated"); if (!draft.agent.entryTrigger.value) draft.agent.entryTrigger = textField("Before the conversation starts."); })} />
           <ChoiceCard title="Ungated" detail="The visitor starts immediately. A form can still appear later, when they are ready." suggested={false} selected={doc.agent.entry.value === "ungated"} onSelect={() => edit((draft) => { draft.agent.entry = answered("ungated"); })} />
         </div>
-      </div>
+      </FieldHelp>
       {doc.agent.entry.value !== "ungated" ? (
-        <label className="block text-sm">When the form appears
-          <input className={`${fieldClass} mt-1.5`} value={doc.agent.entryTrigger.value ?? ""} onChange={(event) => edit((draft) => { draft.agent.entryTrigger = textField(event.target.value); })} />
-        </label>
+        <FieldHelp label="When the form appears" help="A short phrase describing the moment the gate form shows." example="Before the conversation starts">
+          <input className={fieldClass} value={doc.agent.entryTrigger.value ?? ""} onChange={(event) => edit((draft) => { draft.agent.entryTrigger = textField(event.target.value); })} />
+        </FieldHelp>
       ) : null}
-      <div>
-        <p className="mb-2 text-sm font-medium">Choose a face</p>
-        <p className="mb-3 text-sm text-muted">These are the portraits available for this launch. Select the one that should represent you.</p>
+      <FieldHelp label="Choose a face" help="Pick the portrait that should represent your brand on the site. Tap one to select it.">
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
           {visibleAvatars.map((sample) => {
             const selected = doc.agent.avatarSampleId.value === sample.id;
@@ -656,16 +716,15 @@ function AgentStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
             Show more faces
           </button>
         ) : null}
-      </div>
-      <div>
-        <p className="mb-2 text-sm font-medium">Voice</p>
-        <p className="mb-3 text-sm text-muted">Play a sample with your browser’s speech engine, then choose the voice for this launch.</p>
+      </FieldHelp>
+      <FieldHelp label="Voice" help="Play a short sample, then tap the name to select that voice for the launch. These are sample voices for choosing a style, not the final production voice.">
         <input className={`${fieldClass} mb-3`} placeholder="Search voices" value={voiceQuery} onChange={(event) => setVoiceQuery(event.target.value)} />
+        {playError ? <p className="mb-2 text-xs text-bad">{playError}</p> : null}
         <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
           {visibleVoices.map((sample) => (
             <div key={sample.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3 py-2">
               <button type="button" data-testid={`voice-${sample.id}`} className={buttonClass(doc.agent.voiceSampleId.value === sample.id ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.agent.voiceSampleId = textField(sample.id); })}>{sample.name}</button>
-              <button type="button" className={buttonClass("ghost")} onClick={() => play(sample)}>{playing === sample.id ? "Playing" : "Play"}</button>
+              <button type="button" className={buttonClass("ghost")} onClick={() => play(sample)}>{playing === sample.id ? "Playing…" : "Play"}</button>
             </div>
           ))}
         </div>
@@ -674,36 +733,30 @@ function AgentStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
             Show more voices
           </button>
         ) : null}
-      </div>
-      <div>
-        <label className="block text-sm font-medium">Introduction message
-          <textarea className={`${fieldClass} mt-1.5`} value={doc.agent.welcomeCopy.value ?? DEFAULT_WELCOME} onChange={(event) => edit((draft) => { draft.agent.welcomeCopy = textField(event.target.value); })} />
-        </label>
-        <p className="mt-2 text-sm leading-6 text-muted">The agent does not use these exact words. It speaks around the context you give here.</p>
-      </div>
-      <div className="space-y-3">
-        <div>
-          <p className="text-sm font-medium">How the agent launches</p>
-          <p className="mt-1 text-sm text-muted">Compare the placements and choose one.</p>
-        </div>
+      </FieldHelp>
+      <FieldHelp label="Introduction message" help="The ideas the agent should open with. It will not read this word-for-word — it speaks around this context." example="Hello, I can help you find the right plan. Ask a question or pick a place to start.">
+        <VoiceTextarea
+          value={doc.agent.welcomeCopy.value ?? DEFAULT_WELCOME}
+          onChange={(next) => edit((draft) => { draft.agent.welcomeCopy = textField(next); })}
+        />
+      </FieldHelp>
+      <FieldHelp label="How the agent launches" help="Where the agent button or panel sits on the page. Compare the options and pick one.">
         <LauncherOptions value={launcher} onChange={(next: LauncherStyle) => edit((draft) => { draft.agent.launcher = next; })} />
-      </div>
+      </FieldHelp>
       <div className="space-y-3">
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" checked={showBubble} onChange={(event) => edit((draft) => { draft.agent.showBubble = event.target.checked; if (event.target.checked && !draft.agent.bubbleMessage?.value) draft.agent.bubbleMessage = textField(BUBBLE_EXAMPLE); })} />
           Show a bubble message above the launcher
         </label>
         {showBubble ? (
-          <>
-            <label className="block text-sm">Bubble message
-              <input className={`${fieldClass} mt-1.5`} value={doc.agent.bubbleMessage?.value ?? ""} placeholder={BUBBLE_EXAMPLE} onChange={(event) => edit((draft) => { draft.agent.bubbleMessage = textField(event.target.value); })} />
-            </label>
-            <div className="max-w-xs rounded-xl border border-line bg-paper p-3">
-              <p className="text-[11px] uppercase tracking-[0.14em] text-muted">Example</p>
+          <FieldHelp label="Bubble message" help="A short invite that floats above the launcher button." example={BUBBLE_EXAMPLE}>
+            <input className={fieldClass} value={doc.agent.bubbleMessage?.value ?? ""} placeholder={BUBBLE_EXAMPLE} onChange={(event) => edit((draft) => { draft.agent.bubbleMessage = textField(event.target.value); })} />
+            <div className="mt-3 max-w-xs rounded-xl border border-line bg-paper p-3">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-muted">Preview</p>
               <p className="mt-2 rounded-2xl rounded-bl-sm border border-line bg-white px-3 py-2 text-sm">{doc.agent.bubbleMessage?.value?.trim() || BUBBLE_EXAMPLE}</p>
               <span className="mt-2 inline-block h-8 w-8 rounded-full bg-accent" />
             </div>
-          </>
+          </FieldHelp>
         ) : null}
       </div>
     </div>
@@ -724,46 +777,63 @@ function LeadsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
   const leadLabels: Record<LeadField, string> = { work_email: "Work email", name: "Name", company: "Company", phone: "Phone", role: "Role" };
   return (
     <div className="space-y-6">
-      <SectionIntro title="Leads and meetings">Decide what you want to know about a visitor, and when the agent should offer a meeting. Booking stays on unless you turn it off.</SectionIntro>
-      <div className="flex gap-2">
-        <button type="button" data-testid="leads-yes" className={buttonClass(leadsOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.collectLeads = answered(true); })}>Collect leads</button>
-        <button type="button" data-testid="leads-no" className={buttonClass(!leadsOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.collectLeads = answered(false); })}>Do not collect leads</button>
-      </div>
+      <SectionIntro title="Leads and meetings">Decide what contact details you want, and when the agent should offer a calendar booking. You can collect leads without booking, or the reverse.</SectionIntro>
+      <FieldHelp label="Collect leads?" help="If yes, the agent can show a short form so you get a work email (and any other fields you tick). If no, visitors can still talk to the agent without leaving contact details.">
+        <div className="flex gap-2">
+          <button type="button" data-testid="leads-yes" className={buttonClass(leadsOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.collectLeads = answered(true); })}>Collect leads</button>
+          <button type="button" data-testid="leads-no" className={buttonClass(!leadsOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.collectLeads = answered(false); })}>Do not collect leads</button>
+        </div>
+      </FieldHelp>
       {leadsOn(doc) ? (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">Fields to collect</p>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked disabled /> Work email</label>
-          {optional.map((field) => (
-            <label key={field} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={(doc.leads.requiredFields.value ?? []).includes(field)} onChange={() => toggleField(field)} /> {leadLabels[field]}
-            </label>
-          ))}
-          <label className="block text-sm">When the form appears
-            <textarea className={`${fieldClass} mt-1.5`} value={doc.leads.formTiming.value ?? ""} onChange={(event) => edit((draft) => { draft.leads.formTiming = textField(event.target.value); })} />
-          </label>
+        <div className="space-y-3">
+          <FieldHelp label="Fields to collect" help="Work email is always included. Tick anything else you need on the lead form.">
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked disabled /> Work email</label>
+              {optional.map((field) => (
+                <label key={field} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={(doc.leads.requiredFields.value ?? []).includes(field)} onChange={() => toggleField(field)} /> {leadLabels[field]}
+                </label>
+              ))}
+            </div>
+          </FieldHelp>
+          <FieldHelp label="When the form appears" help="Describe the moment the lead form should show — timing matters more than exact wording." example="When a visitor asks about pricing, or before a booking.">
+            <VoiceTextarea
+              value={doc.leads.formTiming.value ?? ""}
+              onChange={(next) => edit((draft) => { draft.leads.formTiming = textField(next); })}
+            />
+          </FieldHelp>
         </div>
       ) : null}
-      <div className="flex gap-2">
-        <button type="button" className={buttonClass(bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(true); })}>Offer booking</button>
-        <button type="button" data-testid="booking-off" className={buttonClass(!bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(false); })}>No booking</button>
-      </div>
+      <FieldHelp label="Offer booking?" help="If yes, the agent can suggest a meeting and send visitors to your calendar link (added later in Technical setup).">
+        <div className="flex gap-2">
+          <button type="button" className={buttonClass(bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(true); })}>Offer booking</button>
+          <button type="button" data-testid="booking-off" className={buttonClass(!bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(false); })}>No booking</button>
+        </div>
+      </FieldHelp>
       {bookingOn(doc) ? (
         <div className="space-y-3">
-          <p className="text-sm">Offer a meeting when</p>
-          {(["explicit_demo_intent", "pricing_question", "after_completed_tour"] as const).map((trigger) => (
-            <label key={trigger} className="flex items-center gap-2 text-sm">
-              <input data-testid={`booking-trigger-${trigger}`} type="checkbox" checked={(doc.leads.bookingTriggers.value ?? []).includes(trigger)} onChange={() => edit((draft) => {
-                const current = new Set(draft.leads.bookingTriggers.value ?? []);
-                if (current.has(trigger)) current.delete(trigger);
-                else current.add(trigger);
-                draft.leads.bookingTriggers = answered([...current]);
-              })} />
-              {TRIGGER_LABELS[trigger]}
-            </label>
-          ))}
-          <label className="block text-sm">Other situations
-            <textarea className={`${fieldClass} mt-1.5`} placeholder="For example: when a visitor asks about enterprise security, or after they compare two plans." value={doc.leads.bookingNotes?.value ?? ""} onChange={(event) => edit((draft) => { draft.leads.bookingNotes = textField(event.target.value); })} />
-          </label>
+          <FieldHelp label="Offer a meeting when" help="Tick the situations where booking should appear. You can add more detail below.">
+            <div className="space-y-2">
+              {(["explicit_demo_intent", "pricing_question", "after_completed_tour"] as const).map((trigger) => (
+                <label key={trigger} className="flex items-center gap-2 text-sm">
+                  <input data-testid={`booking-trigger-${trigger}`} type="checkbox" checked={(doc.leads.bookingTriggers.value ?? []).includes(trigger)} onChange={() => edit((draft) => {
+                    const current = new Set(draft.leads.bookingTriggers.value ?? []);
+                    if (current.has(trigger)) current.delete(trigger);
+                    else current.add(trigger);
+                    draft.leads.bookingTriggers = answered([...current]);
+                  })} />
+                  {TRIGGER_LABELS[trigger]}
+                </label>
+              ))}
+            </div>
+          </FieldHelp>
+          <FieldHelp label="Other situations" help="Optional. Any other moments when a meeting should be offered." example="When a visitor asks about enterprise security, or after they compare two plans.">
+            <VoiceTextarea
+              value={doc.leads.bookingNotes?.value ?? ""}
+              onChange={(next) => edit((draft) => { draft.leads.bookingNotes = textField(next); })}
+              placeholder="Optional extra situations"
+            />
+          </FieldHelp>
         </div>
       ) : null}
     </div>
@@ -773,21 +843,26 @@ function LeadsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
 function KnowledgeStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
   return (
     <div className="space-y-6">
-      <SectionIntro title="Knowledge">These are the pages and files the agent studies before it speaks. Anything you add here can be used when a visitor asks a question during the tour.</SectionIntro>
+      <SectionIntro title="Knowledge">These are the public pages and files the agent may learn from. Prefer visitor-safe content. Add a short note when the agent should phrase something carefully.</SectionIntro>
       {doc.knowledge.sources.map((source, index) => (
         <article key={source.id} className="space-y-3 border-t border-line pt-5">
           {source.conflict ? <Notice tone="warn">{source.conflict.message}</Notice> : null}
-          <label className="block text-sm">Name
-            <input aria-label="Source name" className={`${fieldClass} mt-1.5`} placeholder="Homepage" value={source.label.value ?? ""} onChange={(event) => edit((draft) => { const item = draft.knowledge.sources.find((entry) => entry.id === source.id); if (item) item.label = textField(event.target.value); })} />
-          </label>
+          <FieldHelp label="Name" help="A short label so your team recognizes this source." example="Homepage">
+            <input aria-label="Source name" className={fieldClass} placeholder="Homepage" value={source.label.value ?? ""} onChange={(event) => edit((draft) => { const item = draft.knowledge.sources.find((entry) => entry.id === source.id); if (item) item.label = textField(event.target.value); })} />
+          </FieldHelp>
           {source.kind === "upload" ? <p className="text-xs text-muted">File: {source.uploadName}</p> : (
-            <label className="block text-sm">Link
-              <input aria-label="Source URL" className={`${fieldClass} mt-1.5`} placeholder="https://" value={source.url.value ?? ""} onChange={(event) => edit((draft) => { const item = draft.knowledge.sources.find((entry) => entry.id === source.id); if (item) item.url = textField(event.target.value); })} />
-            </label>
+            <FieldHelp label="Link" help="Full URL of a page the agent is allowed to use." example="https://example.com/pricing">
+              <input aria-label="Source URL" className={fieldClass} placeholder="https://" value={source.url.value ?? ""} onChange={(event) => edit((draft) => { const item = draft.knowledge.sources.find((entry) => entry.id === source.id); if (item) item.url = textField(event.target.value); })} />
+            </FieldHelp>
           )}
-          <label className="block text-sm">Notes, optional
-            <textarea data-testid={`source-${index}-excerpt`} className={`${fieldClass} mt-1.5`} placeholder="Anything the agent should be careful to say from this source." value={source.excerpt.value ?? ""} onChange={(event) => edit((draft) => { const item = draft.knowledge.sources.find((entry) => entry.id === source.id); if (item) { item.excerpt = textField(event.target.value); if (event.target.value.trim()) item.classification = answered("visitor_answers"); } })} />
-          </label>
+          <FieldHelp label="Notes for the agent (optional)" help="Anything the agent should emphasize or avoid when using this source. Leave blank if the page can be used as-is." example="Say we ship sample orders in 3 days; do not invent lead times.">
+            <VoiceTextarea
+              testId={`source-${index}-excerpt`}
+              value={source.excerpt.value ?? ""}
+              onChange={(next) => edit((draft) => { const item = draft.knowledge.sources.find((entry) => entry.id === source.id); if (item) { item.excerpt = textField(next); if (next.trim()) item.classification = answered("visitor_answers"); } })}
+              placeholder="Optional guidance for this source"
+            />
+          </FieldHelp>
           <button type="button" className={buttonClass("ghost")} onClick={() => edit((draft) => { draft.knowledge.sources = draft.knowledge.sources.filter((entry) => entry.id !== source.id); })}>Remove</button>
         </article>
       ))}
@@ -876,6 +951,7 @@ function neighbor(step: StepId, direction: -1 | 1): StepId {
   return STEPS[Math.min(STEPS.length - 1, Math.max(0, index + direction))].id;
 }
 
-function isStep(value: string): value is StepId {
-  return STEPS.some((item) => item.id === value);
+function normalizeStep(value: string): StepId {
+  if (value === "recordings") return "use-cases";
+  return STEPS.some((item) => item.id === value) ? (value as StepId) : "welcome";
 }

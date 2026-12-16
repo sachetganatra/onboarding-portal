@@ -5,7 +5,7 @@ export function stepForField(fieldKey: string): StepId {
   if (fieldKey.startsWith("welcome")) return "welcome";
   if (fieldKey.startsWith("contacts")) return "welcome";
   if (fieldKey.startsWith("useCases")) return "use-cases";
-  if (fieldKey.startsWith("recordings")) return "recordings";
+  if (fieldKey.startsWith("recordings")) return "use-cases";
   if (fieldKey.startsWith("restrictions")) return "restrictions";
   if (fieldKey.startsWith("agent")) return "agent";
   if (fieldKey.startsWith("leads")) return "leads";
