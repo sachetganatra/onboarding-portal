@@ -139,7 +139,7 @@ export function buildInitialTasks(input: ScheduleInput): TaskDraft[] {
     task({
       key: "recordings",
       title: TASK_TITLES.recordings,
-      detail: "One recording per walkthrough and the visitor-facing screens. Ending CTAs are optional.",
+      detail: "One recording per walkthrough and the visitor-facing screens. CTA button labels are optional.",
       category: "recording",
       ownerName: main,
       ownerSide: "client",
