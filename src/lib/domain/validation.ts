@@ -329,14 +329,7 @@ export function assess(snapshot: PortalSnapshot): Issue[] {
         naOk: false,
         deferrableBy: "recordings",
       });
-      requireTracked(issues, item.cta, {
-        key: `recordings.${item.experienceId}.cta`,
-        label: `${title} end CTA`,
-        step: "use-cases",
-        required: true,
-        naOk: false,
-        deferrableBy: "recordings",
-      });
+      // Ending CTA is optional — clients describe preferred buttons in useCases.ctaButtons.
       if (item.cta.status === "answer" && item.cta.value === "lead_form" && !leads) {
         push(issues, {
           code: "cta_leads",

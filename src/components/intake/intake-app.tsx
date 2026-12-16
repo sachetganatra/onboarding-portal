@@ -6,10 +6,6 @@ import { formatShortDate } from "@/lib/dates";
 import {
   AVATAR_SAMPLES,
   BUBBLE_EXAMPLE,
-  CTA_HELP,
-  CTA_LABELS,
-  CTA_OPTIONS,
-  DEFAULT_ENABLED_CTAS,
   DEFAULT_WELCOME,
   TRIGGER_LABELS,
   VOICE_SAMPLES,
@@ -21,7 +17,6 @@ import {
   stepForField,
   textField,
   walkthroughs,
-  type CtaType,
   type IntakeDocument,
   type LauncherStyle,
   type LeadField,
@@ -421,7 +416,6 @@ function GoalsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
 function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (draft: IntakeDocument) => void) => void; token: string }) {
   const walks = walkthroughs(doc);
   const presentation = doc.useCases.presentation ?? walks[0]?.presentation ?? "message";
-  const enabledCtas = (doc.useCases.enabledCtas?.length ? doc.useCases.enabledCtas : [...DEFAULT_ENABLED_CTAS]) as CtaType[];
 
   function choosePresentation(mode: Presentation) {
     edit((draft) => {
@@ -432,55 +426,25 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
     });
   }
 
-  function toggleCta(cta: CtaType) {
-    edit((draft) => {
-      const current = new Set(draft.useCases.enabledCtas?.length ? draft.useCases.enabledCtas : [...DEFAULT_ENABLED_CTAS]);
-      if (current.has(cta)) {
-        if (current.size === 1) return;
-        current.delete(cta);
-      } else {
-        current.add(cta);
-      }
-      const next = CTA_OPTIONS.filter((option) => current.has(option));
-      draft.useCases.enabledCtas = next;
-      const fallback = next[0] ?? "recap";
-      for (const row of draft.recordings.items) {
-        if (row.cta.status === "answer" && row.cta.value && !next.includes(row.cta.value)) {
-          row.cta = answered(fallback);
-        }
-      }
-    });
-  }
-
   return (
     <div className="space-y-10">
       <SectionIntro title="Product flows">
-        Choose which call-to-action buttons can appear when a guided path ends, then add the walkthroughs the agent should lead visitors through.
+        Write the call-to-action buttons you want available, then add the walkthroughs the agent should lead visitors through.
       </SectionIntro>
 
       <section className="space-y-4">
         <FieldHelp
           label="CTA buttons"
-          help="These are the actions a visitor can take when a walkthrough finishes. Turn on only the buttons you want available for this launch. You pick the specific ending for each walkthrough below."
+          help="Write the button labels or actions you want after a walkthrough ends. One per line is fine. Skip any you do not need — an ending CTA is optional."
+          example={"Book a demo\nTalk to sales\nDownload the pricing PDF"}
         >
-          <div className="space-y-2">
-            {CTA_OPTIONS.map((cta) => {
-              const on = enabledCtas.includes(cta);
-              return (
-                <label
-                  key={cta}
-                  data-testid={`cta-option-${cta}`}
-                  className={on ? "flex cursor-pointer gap-3 rounded-xl border-2 border-accent bg-accentSoft px-4 py-3" : "flex cursor-pointer gap-3 rounded-xl border border-line bg-white px-4 py-3"}
-                >
-                  <input type="checkbox" className="mt-1" checked={on} onChange={() => toggleCta(cta)} />
-                  <span>
-                    <span className="block text-sm font-medium">{CTA_LABELS[cta]}</span>
-                    <span className="mt-0.5 block text-sm leading-6 text-muted">{CTA_HELP[cta]}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
+          <VoiceTextarea
+            testId="cta-buttons"
+            value={doc.useCases.ctaButtons?.value ?? ""}
+            onChange={(next) => edit((draft) => { draft.useCases.ctaButtons = textField(next); })}
+            placeholder={"Book a demo\nTalk to sales\nDownload the pricing PDF"}
+            rows={5}
+          />
         </FieldHelp>
       </section>
 
@@ -510,7 +474,6 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
         {doc.recordings.items.map((item, index) => {
           const experience = walks.find((entry) => entry.id === item.experienceId);
           const path = item.clickPath.value || item.screens.value || "";
-          const ctaValue = (item.cta.value && enabledCtas.includes(item.cta.value) ? item.cta.value : enabledCtas[0]) ?? "recap";
           return (
             <article key={item.experienceId} className="space-y-4 rounded-2xl border border-line bg-paper p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3">
@@ -540,24 +503,6 @@ function FlowsStep({ doc, edit, token }: { doc: IntakeDocument; edit: (recipe: (
                   {item.uploadName.value ? <p className="text-xs text-muted">Uploaded: {item.uploadName.value}</p> : null}
                   {item.assetKey ? <video className="max-h-48 w-full rounded-lg" controls src={`/api/public/asset/${token}/${item.assetKey}`} /> : null}
                   <input data-testid={`recording-link-${item.experienceId}`} className={fieldClass} placeholder="Or paste a video link" value={item.link.value ?? ""} onChange={(event) => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) { row.sourceKind = answered("link"); row.link = textField(event.target.value); } })} />
-                </div>
-              </FieldHelp>
-              <FieldHelp
-                label="Ending CTA"
-                help="Which of the CTA buttons above should appear when this walkthrough finishes."
-              >
-                <div className="flex flex-wrap gap-2">
-                  {enabledCtas.map((cta) => (
-                    <button
-                      key={cta}
-                      type="button"
-                      data-testid={`walkthrough-cta-${item.experienceId}-${cta}`}
-                      className={buttonClass(ctaValue === cta ? "primary" : "ghost")}
-                      onClick={() => edit((draft) => { const row = rowOf(draft, item.experienceId); if (row) row.cta = answered(cta); })}
-                    >
-                      {CTA_LABELS[cta]}
-                    </button>
-                  ))}
                 </div>
               </FieldHelp>
             </article>
@@ -820,7 +765,9 @@ function LeadsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
   const leadLabels: Record<LeadField, string> = { work_email: "Work email", name: "Name", company: "Company", phone: "Phone", role: "Role" };
   return (
     <div className="space-y-6">
-      <SectionIntro title="Leads and meetings">Decide what contact details you want, and when the agent should offer a calendar booking. You can collect leads without booking, or the reverse.</SectionIntro>
+      <SectionIntro title="Leads and meetings">
+        Decide what contact details you want, and whether visitors should be able to book time on a calendar. You can collect leads without meetings, or the reverse.
+      </SectionIntro>
       <FieldHelp label="Collect leads?" help="If yes, the agent can show a short form so you get a work email (and any other fields you tick). If no, visitors can still talk to the agent without leaving contact details.">
         <div className="flex gap-2">
           <button type="button" data-testid="leads-yes" className={buttonClass(leadsOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.collectLeads = answered(true); })}>Collect leads</button>
@@ -839,7 +786,7 @@ function LeadsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
               ))}
             </div>
           </FieldHelp>
-          <FieldHelp label="When the form appears" help="Describe the moment the lead form should show — timing matters more than exact wording." example="When a visitor asks about pricing, or before a booking.">
+          <FieldHelp label="When the form appears" help="Describe the moment the lead form should show — timing matters more than exact wording." example="When a visitor asks about pricing, or before they book a meeting.">
             <VoiceTextarea
               value={doc.leads.formTiming.value ?? ""}
               onChange={(next) => edit((draft) => { draft.leads.formTiming = textField(next); })}
@@ -847,15 +794,18 @@ function LeadsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
           </FieldHelp>
         </div>
       ) : null}
-      <FieldHelp label="Offer booking?" help="If yes, the agent can suggest a meeting and send visitors to your calendar link (added later in Technical setup).">
-        <div className="flex gap-2">
-          <button type="button" className={buttonClass(bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(true); })}>Offer booking</button>
-          <button type="button" data-testid="booking-off" className={buttonClass(!bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(false); })}>No booking</button>
+      <FieldHelp
+        label="Calendar meetings?"
+        help="Turn this on if visitors should be able to book time with your team. The calendar link is added later in Technical setup."
+      >
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={buttonClass(bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(true); })}>Yes, include meetings</button>
+          <button type="button" data-testid="booking-off" className={buttonClass(!bookingOn(doc) ? "primary" : "ghost")} onClick={() => edit((draft) => { draft.leads.offerBooking = answered(false); })}>Not for this launch</button>
         </div>
       </FieldHelp>
       {bookingOn(doc) ? (
         <div className="space-y-3">
-          <FieldHelp label="Offer a meeting when" help="Tick the situations where booking should appear. You can add more detail below.">
+          <FieldHelp label="When should a meeting be suggested?" help="Tick the situations where the agent should invite someone to book. You can add more detail below.">
             <div className="space-y-2">
               {(["explicit_demo_intent", "pricing_question", "after_completed_tour"] as const).map((trigger) => (
                 <label key={trigger} className="flex items-center gap-2 text-sm">
@@ -870,7 +820,7 @@ function LeadsStep({ doc, edit }: { doc: IntakeDocument; edit: (recipe: (draft: 
               ))}
             </div>
           </FieldHelp>
-          <FieldHelp label="Other situations" help="Optional. Any other moments when a meeting should be offered." example="When a visitor asks about enterprise security, or after they compare two plans.">
+          <FieldHelp label="Other situations" help="Optional. Any other moments when a meeting should be suggested." example="When a visitor asks about enterprise security, or after they compare two plans.">
             <VoiceTextarea
               value={doc.leads.bookingNotes?.value ?? ""}
               onChange={(next) => edit((draft) => { draft.leads.bookingNotes = textField(next); })}

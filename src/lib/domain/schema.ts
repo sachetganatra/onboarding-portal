@@ -164,7 +164,9 @@ export const intakeSchema = z.object({
   }),
   useCases: z.object({
     presentation: presentationSchema.optional(),
-    /** Which end-of-walkthrough CTA buttons this launch should offer. */
+    /** Free-text list of CTA button labels or actions for this launch. */
+    ctaButtons: trackedSchema(z.string().max(2000)).optional(),
+    /** @deprecated Prefer ctaButtons free text. Kept for older drafts. */
     enabledCtas: z.array(ctaSchema).max(5).optional(),
     experiences: z.array(experienceSchema).max(12),
   }),
